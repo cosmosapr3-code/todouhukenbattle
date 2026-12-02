@@ -1622,7 +1622,7 @@ function sendChat(){
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
     c.push({who:"them",text:r.text,day:S.day});
-    if(r.fallback)toast("外部AIに接続できず、内蔵AIで代答しました。設定の「AI接続テスト」で原因を確認できます。");
+    if(r.fallback)toast("外部AIに接続できず、内蔵AIで代答しました。"+(r.error?" 原因："+r.error:"")+" 設定の「AI接続テスト」で確認できます。");
     renderChat(); save();
   }).catch(err=>{
     console.warn("chat reply fallback",err);
@@ -1743,7 +1743,14 @@ function replyTo(id,txt,history=[]){
 }
 /* ---- 外部AI（OpenAI互換） ---- */
 function aiCfg(){
-  try{ return JSON.parse(localStorage.getItem("pref_royale_ai")||"{}"); }catch(e){ return {}; }
+  const defaultConfig={provider:"cloudflare",enabled:true,endpoint:"https://todouhukenbattle-ai.little-leaf-45b9.workers.dev/v1",model:"@cf/zai-org/glm-4.7-flash",key:""};
+  try{
+    const saved=localStorage.getItem("pref_royale_ai");
+    if(!saved)return defaultConfig;
+    const cfg=JSON.parse(saved)||{};
+    if(!cfg.endpoint&&cfg.enabled!==false)return {...defaultConfig,...cfg,endpoint:defaultConfig.endpoint,enabled:true};
+    return cfg;
+  }catch(e){return defaultConfig;}
 }
 function aiOn(){ const c=aiCfg(); return !!(c.enabled&&c.endpoint&&(c.provider==="cloudflare"||(c.key&&c.model))); }
 function aiRequestHeaders(c){ const h={"Content-Type":"application/json"}; if(c.provider!=="cloudflare"&&c.key)h.Authorization="Bearer "+c.key; return h; }
@@ -1766,12 +1773,47 @@ function exactEchoRequest(text){
   if(conditional)return conditional[1].trim();
   return "";
 }
+function supportArrivalRecord(id){
+  // 現行セーブでは専用台帳を優先し、更新前のセーブは従来の送兵ログから復元する。
+  const ledger=Array.isArray(S.supportTransfers)?S.supportTransfers:[];
+  const entry=ledger.slice().reverse().find(x=>x&&
+    (Number(x.toPrefecture)===id||Number(x.recipient)===id||Number(x.to)===id)&&
+    Number(x.amount)>0);
+  if(entry)return {amount:Number(entry.amount),turn:entry.turn??null,day:entry.day??null,source:"support-ledger"};
+  const name=PREFS[id].name;
+  const logs=Array.isArray(S.log)?S.log:[];
+  for(let i=logs.length-1;i>=0;i--){
+    const line=String(logs[i]?.txt||logs[i]||"").replace(/<[^>]*>/g,"");
+    if(!line.includes(name+"へ兵力")||!line.includes("送りました"))continue;
+    const m=line.match(/兵力\s*([0-9０-９]+)\s*万/);
+    if(!m)continue;
+    const amount=Number(m[1].replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)));
+    if(amount>0)return {amount,turn:logs[i]?.turn??null,day:logs[i]?.day??null,source:"existing-log"};
+  }
+  return null;
+}
+function troopArrivalStatusReply(id,txt){
+  const clean=String(txt||"");
+  if(!/(?:届|到着|受け取|受領|着い|来てい|確認)/.test(clean)||!/(?:兵力|兵|部隊|援軍|増援|万)/.test(clean))return null;
+  const record=supportArrivalRecord(id);
+  const name=PREFS[id].name;
+  const stationed=Math.max(0,Math.round(Number(S.mil?.[id])||0));
+  if(record){
+    const when=record.day?"（"+dateStr(record.day)+"）":"";
+    return "届いていますよ。先ほど送ってくださった兵力"+record.amount+"万"+when+"、こちらで受け取りを確認しました。"+name+"の部隊として配置されています。現在、"+name+"に配置されている兵力は合計約"+stationed+"万です。支援をありがとうございます。";
+  }
+  if(stationed>0){
+    return name+"には現在、約"+stationed+"万の兵力が配置されています。ただ、こちらで確認できる履歴には、あなたから届いた支援の金額までは残っていません。届いた分を断言せず、現在の配置数だけお伝えしておきますね。";
+  }
+  return "確認してみましたが、"+name+"にあなたからの兵力が到着した記録は見つかりません。送兵処理の履歴をもう一度確認させてください。";
+}
 function chatWorldSnapshot(id){
   const p=PREFS[id],owner=S.owner[id],tiles=S.owner.map((o,i)=>o===id?PREFS[i].name:null).filter(Boolean);
   const near=neighboringAIBlocs(id).map(n=>({name:PREFS[n.owner].name,border:n.border,allied:!!S.aiPacts?.[id]?.[n.owner]}));
   const playerTilesNow=playerTiles().map(i=>PREFS[i].name);
   const recent=(S.scenes||[]).slice(0,2).map(x=>({title:x.t,detail:x.cap}));
-  return {turn:S.turn,date:dateStr(S.day),player:{name:playerLabel(),status:playerStatusLabel(),controlledPrefectures:playerTilesNow,funds:S.funds,troops:Math.round(S.troops),morale:S.morale,objective:S.objective||'47都道府県の統一'},you:{name:p.name,personality:TR_NAME[p.tr],character:TR_DESC[p.tr],regionalProfile:p.f,currentlyRuledBy:PREFS[owner].name,isIndependent:owner===id,territories:tiles,military:S.mil[id],economy:S.eco[id],neighbors:near},latestWorldEvents:recent};
+  const receivedSupport=supportArrivalRecord(id);
+  return {turn:S.turn,date:dateStr(S.day),player:{name:playerLabel(),status:playerStatusLabel(),controlledPrefectures:playerTilesNow,funds:S.funds,troops:Math.round(S.troops),morale:S.morale,objective:S.objective||'47都道府県の統一'},you:{name:p.name,personality:TR_NAME[p.tr],character:TR_DESC[p.tr],regionalProfile:p.f,currentlyRuledBy:PREFS[owner].name,isIndependent:owner===id,territories:tiles,military:S.mil[id],currentGarrison:Math.round(Number(S.mil?.[id])||0),receivedSupport:receivedSupport,economy:S.eco[id],neighbors:near},latestWorldEvents:recent};
 }
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id);
@@ -1797,6 +1839,7 @@ async function aiReply(id,txt,history=[]){
     "「提案の内容は分かった。条件と利点を聞かせてほしい」のような説明書調・会議録調の硬い言い回しを避け、相手に直接語りかける自然な言葉を選んでください。少しの間や感情を含めてもよいですが、芝居がかった決め台詞を毎回使わないでください。",
     "【世界設定と一貫性】",
     "現在のゲーム状況スナップショットを最優先で参照し、自分が支配する県、プレイヤーの勢力、隣接県、同盟、最近の出来事を把握してください。会話履歴を覚え、前に出た約束や話題を忘れず、同じ説明を繰り返さないでください。会話だけで領土や同盟が成立したと嘘をつかず、実際のゲーム内処理前なら「話としては合意」「持ち帰って検討」など区別してください。",
+    "【兵力支援の受領確認】ゲーム状況JSONのyou.receivedSupportに記録がある場合、その金額は実際に届いた兵力です。相手が「届いたか」と尋ねたら、まず届いたかどうかと記録上の金額を明確に答え、you.currentGarrisonも踏まえて話してください。記録がないのに受領したと作り話をしないでください。",
     "地域の特徴は話題に合う時だけ使ってください。スナップショットにないゲーム内の事実を勝手に作らないでください。一般的な地理・産業・文化について確かな知識がある場合は自然に触れてよいですが、自信がなければ断定しないでください。歴史上の人物名や変わった名乗りを相手が使った場合、ゲーム内の会話としてまず本人の名乗りに反応し、無関係な訂正で会話を壊さないでください。",
     "戦争の話題は架空ゲーム内の外交・大局的な判断にとどめ、現実に転用できる攻撃手順や作戦の細部には踏み込まないでください。",
     "【文章量と出力】",
@@ -1842,6 +1885,9 @@ function troopAllianceOfferReply(id,txt,history=[]){
  return opening+"\n\n"+next+"\n\n"+ask+" こちらも、到着を確認するまでは正式な同盟成立とせず、約束の段階として扱います。";
 }
 async function respondTo(id,txt,history=[]){
+  // 到着確認は会話モデルの推測ではなく、ゲーム内の実送兵台帳・履歴から回答する。
+  const arrival=troopArrivalStatusReply(id,txt);
+  if(arrival)return {text:arrival,fx:"",direct:"troop-arrival-record"};
   const troopDeal=troopAllianceOfferReply(id,txt,history);
   if(troopDeal)return {text:troopDeal,fx:"",direct:"troop-alliance-offer"};
   const echo=exactEchoRequest(txt);
@@ -1982,6 +2028,9 @@ function executePlannedDirective(plan,originalText){
    return {msg,ev:[{k:"support",cap:msg,e:"📦",art:"politics",body:msg}]};
   }
   S.troops-=amount;S.mil[target]=Math.max(0,Math.round(S.mil[target]||0))+amount;
+  S.supportTransfers=Array.isArray(S.supportTransfers)?S.supportTransfers:[];
+  S.supportTransfers.push({from:S.player,recipient:leader,to:leader,toPrefecture:target,amount:amount,turn:S.turn,day:S.day});
+  if(S.supportTransfers.length>80)S.supportTransfers=S.supportTransfers.slice(-80);
   const msg=recipient+"へ兵力"+amount+"万を送りました。";
   S.log.push({day:S.day,turn:S.turn,txt:esc(msg)});
   return {msg,ev:[{k:"support",a:S.player,b:leader,tile:target,cap:msg,e:"🪖",art:"diplo",body:"予備兵力から支援部隊を送り、受け入れ先の守備力が増加した。"}]};
