@@ -56,7 +56,7 @@ export default {
       });
     }
 
-    if (origin !== ALLOWED_ORIGIN) {
+    if (origin && origin !== ALLOWED_ORIGIN) {
       return fail("このサイトからの接続は許可されていません。", 403, "");
     }
 
@@ -67,6 +67,10 @@ export default {
         provider: "Cloudflare Workers AI",
         model: MODEL
       }, 200, origin);
+    }
+
+    if (origin !== ALLOWED_ORIGIN) {
+      return fail("AIリクエストはゲームページから送信してください。", 403, "");
     }
 
     if (request.method !== "POST" ||
