@@ -958,6 +958,43 @@ function powerOf(ownerId){
   const t=S.owner.reduce((a,o,i)=>{ if(o===ownerId)a.push(i); return a;},[]);
   return {tiles:t.length, mil:t.reduce((a,i)=>a+S.mil[i],0), eco:t.reduce((a,i)=>a+S.eco[i],0)};
 }
+/* 首都のある県が占領された勢力は降伏扱いにし、残存領も新しい支配者へ移す。 */
+function resolveFactionController(ownerId){
+  let current=Number(ownerId);
+  const seen=new Set();
+  while(Number.isInteger(current)&&current>=0&&current<47&&!seen.has(current)){
+    seen.add(current);
+    const next=Number(S.owner[current]);
+    if(!Number.isInteger(next)||next<0||next>=47||next===current)break;
+    current=next;
+  }
+  return current;
+}
+function normalizeDefeatedFactions(){
+  if(!S||!Array.isArray(S.owner)||S.owner.length!==47)return [];
+  const changes=[];
+  for(let tile=0;tile<47;tile++){
+    const fromOwner=Number(S.owner[tile]);
+    const toOwner=resolveFactionController(fromOwner);
+    if(toOwner!==fromOwner){
+      S.owner[tile]=toOwner;
+      changes.push({tile,fromOwner,toOwner});
+    }
+  }
+  return changes;
+}
+function captureTerritory(target,newOwner){
+  const before=S.owner.slice();
+  S.owner[target]=newOwner;
+  normalizeDefeatedFactions();
+  const changes=[];
+  for(let tile=0;tile<47;tile++){
+    if(before[tile]!==S.owner[tile]){
+      changes.push({tile,fromOwner:before[tile],toOwner:S.owner[tile]});
+    }
+  }
+  return changes;
+}
 function frontsOf(ownerId){ // 他勢力と接している自領
   const out=[];
   S.owner.forEach((o,i)=>{ if(o!==ownerId) return;
@@ -1078,11 +1115,17 @@ function resolveAction(text){
       const A=playerAtk(), D=defOf(tgt);
       const oldOwner=S.owner[tgt];
       if(A>D){
-        S.owner[tgt]=S.player; S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
+        const territoryChanges=captureTerritory(tgt,S.player);
+        S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
         S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
-        msg=`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
-        ev.push({k:"capture",tile:tgt,from:oldOwner,a:S.player,b:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
-          e:"⚔",art:"war",body:`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
+        const defeatedFaction=oldOwner===tgt&&territoryChanges.length>1;
+        msg=defeatedFaction
+          ?`${P.name}軍が${byId(tgt).name}の本拠地を制圧。群馬勢力の残存領土もすべて降伏した。`
+          :`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
+        ev.push({k:"capture",tile:tgt,territoryChanges,from:oldOwner,a:S.player,b:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
+          e:"⚔",art:"war",body:defeatedFaction
+            ?`${byId(tgt).name}の本拠地が陥落し、${byId(oldOwner).name}勢力は降伏。支配下にあった県も${P.name}の領土となった。`
+            :`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
       }else{
         S.troops-=lossOf(S.troops*0.5); S.morale=clamp(S.morale-5,0,100);
         msg=`${byId(tgt).name}の防備は固い。攻撃は跳ね返された。`;
@@ -1620,10 +1663,12 @@ async function endTurn(autoTick=false){
    e:e.e||"📌",a:Number.isInteger(e.a)?e.a:null,b:Number.isInteger(e.b)?e.b:null,
    tile:Number.isInteger(e.tile)?e.tile:null
   }));
-  const mapChanges=ev.filter(e=>Number.isInteger(e.tile)&&(e.k==="capture"||e.k==="ai")).map(e=>({
-   tile:e.tile,fromOwner:e.k==="capture"?e.from:(Number.isInteger(e.defender)?e.defender:e.b),
-   toOwner:e.k==="capture"?e.a:(Number.isInteger(e.attacker)?e.attacker:e.a)
-  })).filter(x=>Number.isInteger(x.fromOwner)&&Number.isInteger(x.toOwner)&&x.fromOwner!==x.toOwner);
+  const mapChanges=ev.filter(e=>e.k==="capture"||e.k==="ai").flatMap(e=>{
+   if(Array.isArray(e.territoryChanges)&&e.territoryChanges.length)return e.territoryChanges;
+   if(!Number.isInteger(e.tile))return [];
+   return [{tile:e.tile,fromOwner:e.k==="capture"?e.from:(Number.isInteger(e.defender)?e.defender:e.b),
+    toOwner:e.k==="capture"?e.a:(Number.isInteger(e.attacker)?e.attacker:e.a)}];
+  }).filter(x=>Number.isInteger(x.tile)&&Number.isInteger(x.fromOwner)&&Number.isInteger(x.toOwner)&&x.fromOwner!==x.toOwner);
   S.turnReport={
    turn:resolvedTurn,nextTurn:S.turn,date:dateStr(S.day),
    fundsGain:S.funds-fundsBefore,troopsGain:Math.round(S.troops-troopsBefore),
@@ -1929,9 +1974,13 @@ async function aiPhase(ev){
   const atk=(S.mil[tgt]*.4+(b.mil/b.tiles.length)*.42+rnd(0,14))*cfg.aiMilitary;
   let def=S.mil[tgt]*.6+rnd(0,14);if(S.owner[tgt]===S.player)def+=(S.defBoost||0);
   if(atk>def){
-   const prev=S.owner[tgt];S.owner[tgt]=b.owner;S.mil[tgt]=Math.round(S.mil[tgt]*.9);
+   const prev=S.owner[tgt];
+   const territoryChanges=captureTerritory(tgt,b.owner);
+   S.mil[tgt]=Math.round(S.mil[tgt]*.9);
    if(prev===S.player){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
-   ev.push({k:"ai",tile:tgt,a:b.owner,b:prev,attacker:b.owner,defender:prev,cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
+   ev.push({k:"ai",tile:tgt,territoryChanges,a:b.owner,b:prev,attacker:b.owner,defender:prev,
+    cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",
+    body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
   }else{
    out.attacks.push({win:false,by:b.owner,tile:tgt,prev:S.owner[tgt]});
    ev.push({k:"ai",tile:tgt,a:b.owner,b:S.owner[tgt],attacker:b.owner,defender:S.owner[tgt],cap:byId(b.owner).name+"、"+byId(tgt).name+"で攻勢失敗",e:"🛡",art:"war",body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
@@ -2024,6 +2073,7 @@ function playNextWorldEventFx(){
   root.classList.remove('show');void root.offsetWidth;root.classList.add('show');
   document.querySelectorAll('.tile.world-event-pulse').forEach(el=>el.classList.remove('world-event-pulse'));
   const affected=new Set();if(Number.isInteger(ev.tile))affected.add(ev.tile);
+  if(Array.isArray(ev.territoryChanges))ev.territoryChanges.forEach(change=>{if(Number.isInteger(change.tile))affected.add(change.tile);});
   [ev.a,ev.b,ev.attacker,ev.defender].filter(Number.isInteger).forEach(owner=>S.owner.forEach((o,i)=>{if(o===owner)affected.add(i);}));
   affected.forEach(id=>document.querySelector('.tile[data-i="'+id+'"]')?.classList.add('world-event-pulse'));
   setTimeout(()=>{root.classList.remove('show');document.querySelectorAll('.tile.world-event-pulse').forEach(el=>el.classList.remove('world-event-pulse'));setTimeout(playNextWorldEventFx,240);},3000);
@@ -3434,6 +3484,11 @@ function startVoice(target){
     S.playerMode=S.playerMode||"prefecture";
     S.startProtectionUntil=Number.isFinite(S.startProtectionUntil)?S.startProtectionUntil:(S.turn<=5?5:0);
     if(!playerTiles().length){const home=Number.isInteger(S.playerHome)?S.playerHome:S.player;S.owner[home]=S.player;S.mil[home]=Math.max(45,S.mil[home]||0);}
+    const repairedTerritories=normalizeDefeatedFactions();
+    if(repairedTerritories.length){
+      S.log.push({day:S.day,turn:S.turn,txt:"過去の占領処理で残っていた旧勢力の領土"+repairedTerritories.length+"県を、現在の支配者へ自動修正しました。"});
+      save();
+    }
     ensureWorldAIState();
     $("btn-resume").style.display="";
   }else{
