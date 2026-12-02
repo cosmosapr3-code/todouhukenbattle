@@ -2392,6 +2392,8 @@ function startVoice(target){
     S.playerName=S.playerName||PREFS[S.player].name;
     S.playerHome=Number.isInteger(S.playerHome)?S.playerHome:S.player;
     S.playerMode=S.playerMode||"prefecture";
+    S.startProtectionUntil=Number.isFinite(S.startProtectionUntil)?S.startProtectionUntil:(S.turn<=5?5:0);
+    if(!playerTiles().length){const home=Number.isInteger(S.playerHome)?S.playerHome:S.player;S.owner[home]=S.player;S.mil[home]=Math.max(45,S.mil[home]||0);}
     ensureWorldAIState();
     $("btn-resume").style.display="";
   }else{
@@ -2404,7 +2406,7 @@ function startVoice(target){
   if(loadSave()&&!S.over)startWorldClock();
 })();
 
-document.addEventListener("keydown"document.addEventListener("keydown",e=>{
+document.addEventListener("keydown",e=>{
   if(e.key==="Escape") document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));
 });
 
