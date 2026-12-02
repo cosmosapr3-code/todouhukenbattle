@@ -3608,7 +3608,23 @@ function startVoice(target){
     if(!S.rel)S.rel=PREFS.map(()=>0);
     S.ally=S.ally||PREFS.map(()=>false);
     S.actions=S.actions||[];S.turnReport=S.turnReport||null;S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
-    S.news=S.news||[];S.log=S.log||[];S.chat=S.chat||{};Object.values(S.chat).forEach(lines=>(lines||[]).forEach(line=>{if(line?.who==="error")line.retrying=false;}));S.ap=S.ap===undefined?3:S.ap;
+    S.news=S.news||[];S.log=S.log||[];S.chat=S.chat||{};Object.values(S.chat).forEach(lines=>{
+      if(!Array.isArray(lines))return;
+      lines.forEach((line,index)=>{
+        if(line?.who==="them"&&/^(?:【外部AIの接続エラー】|【チャット処理エラー】)/.test(String(line.text||""))){
+          let previous=null,previousIndex=-1;
+          for(let j=index-1;j>=0;j--){if(lines[j]?.who==="me"){previous=lines[j];previousIndex=j;break;}}
+          if(previous){
+            if(!previous.id)previous.id="chat_legacy_"+previousIndex+"_"+String(previous.day||0);
+            line.who="error";line.id=line.id||"chat_retry_legacy_"+index+"_"+String(line.day||0);
+            line.retryForId=previous.id;
+            line.lastError=String(line.text).slice(0,260);
+            line.text="AIの返答に失敗した発言です。「再試行」から同じ文章を送り直せます。";
+          }
+        }
+        if(line?.who==="error")line.retrying=false;
+      });
+    });S.ap=S.ap===undefined?3:S.ap;
     S.playerName=S.playerName||PREFS[S.player].name;
     S.playerHome=Number.isInteger(S.playerHome)?S.playerHome:S.player;
     S.playerMode=S.playerMode||"prefecture";
