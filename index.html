@@ -1068,11 +1068,10 @@ function resolveAction(text){
 
   if(main==="attack"){
     const cand=places.filter(p=>S.owner[p.id]!==S.player);
-    const adj=cand.filter(p=>frontierOf(p.id).length>0);
-    const chosen=adj.length?adj[0]:(cand[0]||null);
+    // 指定された県なら距離・隣接関係を問わず侵攻対象にできる。
+    const chosen=cand[0]||null;
     const tgt=chosen?chosen.id:null;
     if(tgt===null){ msg=`攻撃目標が定まっていない。地名を明示せよ。（例:${byId(NB[playerTiles()[0]][0]).name}へ侵攻）`; }
-    else if(frontierOf(tgt).length===0){ msg=`${byId(tgt).name}とは国境を接していない。まず中間の県を落とすか、航路を持つ県を確保せよ。`; }
     else if(S.funds<6){ msg="軍资金が尽きかけている。交易か内政で資金を確保せよ。"; }
     else{
       S.funds-=6;
