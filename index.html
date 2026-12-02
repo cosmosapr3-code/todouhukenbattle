@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>都道府県バトルロワイヤル｜AIワールドシミュレーション</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ --paper:#f6f1e5;--panel:#fcf8f0;--line:#dccdb0;--line2:#c9b795;
+ --ink:#3a3128;--ink2:#6d5e49;--ink3:#8d7c62;--brown:#8a6a45;--brown2:#a8885c;
+ --blue:#5f7fa6;--red:#b4553f;--gold:#c8a24a;
+ --shadow:0 2px 8px rgba(90,70,40,.13);
+}
+html,body{height:100%;margin:0}
+body{
+ background:radial-gradient(120% 90% at 50% 0%,#faf5ea 0%,#eee5d2 65%,#e5d9c1 100%);
+ color:var(--ink);font-size:13px;overflow:hidden;
+ font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
+ -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;color:inherit}
+input{font-family:inherit}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#d5c5a6;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+#app{height:100vh;display:grid;grid-template-rows:46px minmax(0,1fr) 52px}
+
+/* ---------- top bar ---------- */
+.topbar{display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #ddd0b6;
+ background:linear-gradient(#fdf9f0,#f2e9d7);z-index:5}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;letter-spacing:.06em;white-space:nowrap}
+.brand .back{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;color:var(--ink2);font-size:13px}
+.counters{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink2);flex-wrap:nowrap}
+.chip{padding:3px 9px;border:1px solid var(--line);border-radius:20px;background:#fdfaf3;display:flex;gap:5px;align-items:center;white-space:nowrap}
+.chip b{font-family:system-ui,-apple-system,sans-serif;color:var(--ink);font-size:12px;font-weight:600}
+.chip.warn{background:#fbeee6;border-color:#e2bfae;color:#a0472c}
+.btn{border:1px solid var(--line2);background:linear-gradient(#fdf9f1,#efe5d1);padding:5px 11px;border-radius:6px;
+ font-size:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.75);white-space:nowrap;transition:.15s}
+.btn:hover{background:#fffdf7}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;border-color:#755a38;font-weight:600;letter-spacing:.04em}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+.btn.sm{padding:3px 8px;font-size:11px}
+
+/* ---------- stage ---------- */
+.stage{display:grid;grid-template-columns:304px minmax(0,1fr) 336px;gap:10px;padding:9px 10px 0;min-height:0}
+.panel{background:linear-gradient(#fdfaf2,#f7f1e2);border:1px solid var(--line);border-radius:10px;
+ box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.p-head{display:flex;align-items:center;gap:6px;padding:6px 9px;border-bottom:1px solid #e7dcc6;font-size:12px;
+ color:var(--ink2);background:linear-gradient(#fdfaf4,#f6eeda);flex:0 0 auto;letter-spacing:.06em}
+.p-head .ico{font-size:12px;opacity:.85}
+.p-head .grow{flex:1}
+.p-head .dim{color:var(--ink3);font-size:11px}
+.p-body{flex:1;min-height:0;overflow:auto;padding:9px}
+.p-body.tight{padding:0}
+
+/* ---------- timeline ---------- */
+.scene{border-radius:8px;overflow:hidden;border:1px solid #c9b795;background:#26201a;position:relative;
+ height:128px;display:flex;align-items:flex-end;box-shadow:0 1px 3px rgba(90,70,40,.18)}
+.scene .art{position:absolute;inset:0}
+.scene .art::after{content:attr(data-e);position:absolute;right:6px;bottom:30px;font-size:44px;opacity:.42;filter:grayscale(.2)}
+.art.war{background:linear-gradient(120deg,#241a16 0%,#6d3325 55%,#bd7a3a 100%)}
+.art.diplo{background:linear-gradient(120deg,#1c3040 0%,#3b647f 55%,#8fb6c4 100%)}
+.art.econ{background:linear-gradient(120deg,#26301e 0%,#4d6938 55%,#a9b96b 100%)}
+.art.politics{background:linear-gradient(120deg,#2a2038 0%,#584a7a 55%,#b2a3cf 100%)}
+.art.misc{background:linear-gradient(120deg,#33291d 0%,#6d5a3a 55%,#c8a24a 100%)}
+.scene .cap{position:relative;z-index:2;color:#f7f0df;font-size:11px;line-height:1.5;padding:22px 8px 6px;
+ background:linear-gradient(transparent,rgba(18,13,8,.9) 55%);width:100%}
+.scene .cap b{font-size:11.5px;display:block;margin-bottom:2px;letter-spacing:.03em}
+.scene-nav{display:flex;align-items:center;gap:4px;margin:6px 0 8px;font-size:11px;color:var(--ink2)}
+.scene-nav .nb{border:none;background:#f0e6d0;border-radius:5px;width:20px;height:20px;display:grid;place-items:center;font-size:10px}
+.scene-nav .nb:hover{background:#e7dabf}
+.scene-nav .idx{margin:0 auto;font-family:system-ui,sans-serif;font-size:11px;color:var(--ink3)}
+
+.act-list{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:5px}
+.act{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;background:#f6ecd8;border:1px solid #e2d3b3;
+ border-radius:6px;padding:5px 7px;line-height:1.45}
+.act .x{margin-left:auto;border:none;background:none;color:var(--ink3);font-size:12px;padding:0 2px}
+.act .k{font-size:10px;background:#8a6a45;color:#fdf7e9;border-radius:3px;padding:0 4px;white-space:nowrap;margin-top:1px}
+.logitem{font-size:11.5px;line-height:1.6;padding:5px 0;border-bottom:1px dotted #dccdb0;color:var(--ink2)}
+.logitem b{color:var(--ink);font-weight:600}
+.logitem .d{font-size:10px;color:var(--ink3);margin-right:5px;font-family:system-ui,sans-serif}
+
+/* ---------- center map ---------- */
+.center{display:flex;flex-direction:column;min-height:0;position:relative}
+.datebar{display:flex;align-items:center;justify-content:center;gap:6px;padding:2px 0 4px;flex:0 0 auto}
+.datebar .nb{border:1px solid var(--line2);background:#f7efdd;border-radius:20px;width:24px;height:22px;
+ display:grid;place-items:center;font-size:10px;color:var(--ink2)}
+.datebar .nb:hover{background:#fffdf7}
+.datepill{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;
+ padding:4px 18px;border-radius:20px;font-size:13px;letter-spacing:.08em;border:1px solid #755a38;
+ box-shadow:0 2px 5px rgba(90,70,40,.22);font-family:system-ui,-apple-system,sans-serif}
+.mapwrap{flex:1;min-height:0;display:grid;place-items:center;padding:0 4px}
+svg#map{height:100%;width:100%}
+#map .tile{cursor:pointer}
+#map .tile rect{stroke:rgba(255,255,255,.78);stroke-width:1.1;transition:filter .15s,stroke .15s}
+#map .tile:hover rect{filter:brightness(1.12);stroke:#7a5c39;stroke-width:1.8}
+#map .tile.sel rect{stroke:#b4553f;stroke-width:2.6}
+#map .tile text{font-size:11.5px;fill:#2f2820;pointer-events:none;text-anchor:middle;
+ font-family:"Hiragino Sans","Noto Sans JP",sans-serif;font-weight:600}
+#map .tile text.s{font-size:9.4px}
+#map .tile text.crown{fill:#7b1f1f;font-size:9px}
+#map .tile.annexed rect{opacity:.92}
+#map .tile.mine rect{stroke:#8f2f22;stroke-width:1.9}
+.worldbtn{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);border:1px solid #755a38;
+ background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;border-radius:16px;padding:4px 14px;font-size:11.5px;
+ box-shadow:0 2px 6px rgba(90,70,40,.25)}
+.worldbtn:hover{filter:brightness(1.08)}
+.tip{position:fixed;pointer-events:none;z-index:40;background:rgba(45,35,22,.95);color:#f7efdd;font-size:11px;
+ padding:7px 9px;border-radius:7px;line-height:1.55;max-width:230px;opacity:0;transition:opacity .12s;
+ box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.tip.on{opacity:1}
+.tip b{color:#f0cf8e}
+
+/* ---------- diplomacy ---------- */
+.chat-head{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #e7dcc6;background:#f7f0dd;flex:0 0 auto}
+.chat-head .sw{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;
+ background:linear-gradient(#7b9dbc,#5f7fa6);box-shadow:inset 0 1px 2px rgba(255,255,255,.4)}
+.chat-head .nm{font-size:13px;font-weight:700;letter-spacing:.04em}
+.chat-head .sub{font-size:10px;color:var(--ink3);margin-top:1px}
+.chat-head .rel{margin-left:auto;text-align:right;font-size:10px;color:var(--ink3)}
+.chat-head .rel b{font-family:system-ui,sans-serif;font-size:13px;color:var(--ink)}
+.msg{max-width:88%;padding:7px 10px;border-radius:10px;font-size:12.3px;line-height:1.72;background:#efe4cd;
+ border:1px solid #e0d0b0;box-shadow:0 1px 2px rgba(90,70,40,.07);margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
+.msg.me{margin-left:auto;background:#e6eef2;border-color:#cbdbe3}
+.msg .who{font-size:10px;color:var(--ink3);margin-bottom:3px;letter-spacing:.04em}
+.msg .fx{font-size:10.5px;color:#8a6a45;margin-top:5px;border-top:1px dotted #d8c8a8;padding-top:4px}
+.divider{text-align:center;font-size:10.5px;color:var(--ink3);margin:10px 0;font-family:system-ui,sans-serif}
+.typing{font-size:11px;color:var(--ink3);letter-spacing:.2em}
+.inputbar{display:flex;gap:6px;align-items:center;padding:7px 8px;border-top:1px solid #e7dcc6;background:#f9f3e6;flex:0 0 auto}
+.inputbar input[type=text]{flex:1;min-width:0;border:1px solid var(--line);background:#fffdf7;border-radius:18px;
+ padding:6px 11px;font-size:12.3px;color:var(--ink)}
+.inputbar input[type=text]:focus{outline:2px solid #e6d6b4;border-color:var(--line2)}
+.send{width:29px;height:29px;flex:0 0 auto;border-radius:50%;border:1px solid #755a38;
+ background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;display:grid;place-items:center;font-size:12px}
+.send:hover{filter:brightness(1.1)}
+.mic{width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:1px solid var(--line);background:#f2e8d4;font-size:11px;display:grid;place-items:center}
+
+/* ---------- bottom bar ---------- */
+.bottombar{display:flex;justify-content:center;align-items:center;gap:2px;padding-bottom:4px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:9.5px;color:var(--ink2);
+ background:none;border:none;padding:3px 9px;border-radius:8px;letter-spacing:.03em}
+.tool:hover{background:#f2e8d4}
+.tool .em{font-size:15px;line-height:1.15}
+
+/* ---------- modals ---------- */
+.modal{position:fixed;inset:0;background:rgba(46,36,22,.45);display:none;place-items:center;z-index:50;padding:22px;
+ backdrop-filter:blur(1.5px)}
+.modal.open{display:grid}
+.sheet{background:linear-gradient(#fdfaf3,#f7f0e0);border:1px solid var(--line2);border-radius:12px;
+ box-shadow:0 14px 44px rgba(50,38,20,.32);max-width:min(940px,94vw);max-height:88vh;display:flex;
+ flex-direction:column;overflow:hidden}
+.sheet .sh-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #e3d6bd;
+ background:linear-gradient(#fdfaf4,#f5ebd6)}
+.sheet .sh-head h2{margin:0;font-size:14.5px;letter-spacing:.08em}
+.sheet .sh-head .x{margin-left:auto;border:none;background:none;font-size:16px;color:var(--ink3);padding:0 4px}
+.sheet .sh-body{padding:14px 16px;overflow:auto;min-height:0}
+.sheet .sh-foot{padding:9px 14px;border-top:1px solid #e3d6bd;display:flex;gap:8px;justify-content:flex-end;background:#f8f1e1}
+.dim{color:var(--ink3)}
+
+/* newspaper */
+.paper{background:#f8f3e3;padding:16px 20px;border:1px solid #ddcfb2;border-radius:6px}
+.paper .mast{font-size:27px;letter-spacing:.34em;text-align:center;border-bottom:3px double #584833;padding-bottom:7px;font-weight:700}
+.paper .sub{display:flex;justify-content:space-between;font-size:10px;color:#7d6c53;padding:5px 0;border-bottom:1px solid #d8c8a8;
+ font-family:system-ui,sans-serif;letter-spacing:.1em}
+.paper .hl{font-size:17px;font-weight:700;line-height:1.5;margin:12px 0 5px}
+.paper .art{font-size:12px;line-height:1.95;color:#4a4032;margin-bottom:9px;padding-bottom:9px;border-bottom:1px dotted #cfbf9f}
+.paper .art .tag{font-size:10px;background:#8a6a45;color:#fdf7e9;padding:1px 5px;border-radius:3px;margin-right:6px;
+ font-family:system-ui,sans-serif;letter-spacing:.08em;vertical-align:1px}
+
+/* start screen */
+.startsheet{max-width:min(980px,95vw)}
+.startgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.pbtn{border:1px solid var(--line);background:#fdf9ef;border-radius:7px;padding:6px 4px;font-size:11.5px;
+ display:flex;flex-direction:column;gap:1px;align-items:center;transition:.12s}
+.pbtn:hover{background:#fff;border-color:var(--brown2);transform:translateY(-1px);box-shadow:0 3px 8px rgba(90,70,40,.14)}
+.pbtn b{font-weight:600}
+.pbtn span{font-size:9.5px;color:var(--ink3);font-family:system-ui,sans-serif}
+.lead{font-size:12.5px;line-height:1.9;color:#4a4032;margin:0 0 12px}
+.lead b{color:var(--brown)}
+
+/* stats table */
+table.st{width:100%;border-collapse:collapse;font-size:12px}
+table.st th,table.st td{padding:5px 7px;border-bottom:1px solid #e3d6bd;text-align:left}
+table.st th{font-size:10.5px;color:var(--ink3);letter-spacing:.08em;font-weight:400;background:#f7efdd}
+table.st td.num{font-family:system-ui,sans-serif;text-align:right}
+.bar{height:5px;border-radius:3px;background:#e3d6bd;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#a8834f,#c8a24a)}
+
+/* settings */
+.field{margin-bottom:12px}
+.field label{display:block;font-size:11.5px;color:var(--ink2);margin-bottom:4px;letter-spacing:.04em}
+.field input[type=text],.field input[type=password],.field select{width:100%;border:1px solid var(--line);
+ background:#fffdf7;border-radius:6px;padding:7px 10px;font-size:12px;color:var(--ink)}
+.field .hint{font-size:10.5px;color:var(--ink3);line-height:1.7;margin-top:4px}
+.switch{display:flex;align-items:center;gap:8px;font-size:12px}
+
+/* result */
+.result{text-align:center;padding:14px 10px}
+.result .big{font-size:30px;letter-spacing:.2em;font-weight:700;margin-bottom:8px}
+.result .big.win{color:#8a6a45}
+.result .big.lose{color:#a0472c}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;
+ z-index:70;pointer-events:none;align-items:center}
+.toast{background:rgba(50,38,24,.94);color:#f7efdd;padding:7px 15px;border-radius:20px;font-size:11.5px;
+ box-shadow:0 4px 14px rgba(0,0,0,.2);animation:tin .22s ease-out}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+@media (max-width:1180px){
+ .stage{grid-template-columns:266px minmax(0,1fr) 300px}
+ .counters .chip.hide-sm{display:none}
+}
+
+
+/* ===== 参照画像に合わせたデスクトップUI ===== */
+#app{grid-template-rows:64px minmax(0,1fr) 76px}
+.topbar{padding:0 18px;gap:16px;border-bottom:2px solid #d0bd98;box-shadow:0 1px 4px rgba(90,70,40,.07)}
+.brand{font-size:18px;letter-spacing:.08em}
+.brand .back{font-size:23px;width:28px;height:30px}
+.counters{gap:9px;font-size:12px}
+.top-state{white-space:nowrap;color:#8c4d38;font-size:12px;padding:0 4px}
+.top-state b{color:#4a3926;font-family:system-ui,sans-serif}
+.top-state .sep,.top-state .muted{color:#a89575}
+.header-action{padding:7px 12px;border-radius:18px;font-size:12px;background:transparent;border-color:transparent;box-shadow:none}
+.header-action:hover{background:#f1e6d1;border-color:#dfcfb2}
+.header-action.sim-nav{border:1px dotted #c4ad86;background:#f8f0df;font-weight:700}
+.end-nav{padding:8px 13px;border-radius:18px}
+.stage{grid-template-columns:minmax(360px,24.7%) minmax(0,1fr) minmax(360px,24.5%);gap:0;padding:10px 8px 0}
+.stage>.panel:first-child{margin-right:3px}
+.stage>aside.panel{margin-left:3px}
+.panel{border-radius:14px;box-shadow:0 3px 12px rgba(90,70,40,.13)}
+.p-head{padding:10px 14px;font-size:13px;min-height:47px}
+.p-body{padding:13px}
+.scene{height:clamp(190px,28vh,250px);border-radius:14px}
+.scene .cap{font-size:12px;line-height:1.7;padding:28px 12px 10px}
+.scene .cap b{font-size:13px}
+.scene-nav{margin:9px 0 12px;font-size:12px;gap:7px}
+.scene-nav .nb{width:24px;height:24px}
+.act{font-size:12px;padding:7px 9px}
+.chat-head{min-height:70px;padding:12px 15px}
+.chat-head .sw{width:38px;height:38px;font-size:18px;border-radius:11px}
+.chat-head .nm{font-size:15px}
+.chat-head .sub{font-size:11px}
+.msg{font-size:13px;line-height:1.85;padding:11px 13px;border-radius:14px;margin-bottom:11px}
+.msg .who{font-size:10.5px}
+.inputbar{padding:10px 12px;gap:8px}
+.inputbar input[type=text]{font-size:13px;padding:10px 14px;border-radius:20px}
+.send{width:42px;height:42px;border-radius:12px;font-size:17px}
+.mic{width:34px;height:34px;font-size:14px}
+.datebar{padding:5px 0 8px}
+.datebar .nb{width:32px;height:30px;font-size:13px}
+.datepill{padding:8px 23px;font-size:15px;color:#34271b;background:linear-gradient(#f7edda,#e8d6b6);border-color:#d4c19c}
+.mapwrap{padding:0 10px 4px;position:relative}
+.map-status{position:absolute;bottom:8px;right:14px;font-size:9px;color:#9b8c73;background:rgba(252,248,240,.82);padding:3px 7px;border-radius:9px;pointer-events:none}
+svg#map{max-height:100%;overflow:visible}
+#map .tile{cursor:pointer;outline:none}
+#map .tile .land{stroke:rgba(255,255,255,.96);stroke-width:2.1;stroke-linejoin:round;transition:filter .14s,stroke .14s}
+#map .tile:hover .land{filter:brightness(1.12);stroke:#81613e;stroke-width:2.8}
+#map .tile.sel .land{stroke:#a94e3b;stroke-width:3.8}
+#map .tile.mine .land{stroke:#9c3e2c;stroke-width:2.8}
+#map .tile text{font-size:9px;fill:#3b3228;paint-order:stroke;stroke:rgba(255,255,255,.45);stroke-width:.7px;text-anchor:middle;pointer-events:none;font-family:"Hiragino Sans","Noto Sans JP",sans-serif;font-weight:700}
+#map .tile .map-dot{fill:#fffaf0;stroke:rgba(80,65,45,.6);stroke-width:1.1;pointer-events:none}
+#map .tile .map-name{font-size:10px;fill:#6b422b;stroke:#fff9ee;stroke-width:2px;paint-order:stroke;pointer-events:none}
+.worldbtn{bottom:5px;padding:8px 20px;font-size:13px;border-radius:18px}
+.bottombar{justify-content:flex-start;align-items:center;padding:0 9px 6px;gap:2px}
+.tool{min-width:62px;padding:7px 10px 5px;font-size:10px;border-radius:11px}
+.tool .em{font-size:22px;line-height:1.2}
+.tool.sim-tool{color:#8a6334;background:#f4ead5;border:1px solid #dfceb0}
+
+/* AIシミュレーター */
+.sim-sheet{width:min(1220px,96vw);max-width:96vw;height:min(850px,90vh)}
+.sim-subtitle{font-size:11px;max-width:55%;line-height:1.5}
+.sim-body{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:14px;min-height:0;padding:12px}
+.sim-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.sim-controls{display:flex;align-items:end;gap:7px;flex-wrap:wrap;padding:4px 0 10px;border-bottom:1px solid #e1d2b5}
+.sim-controls label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--ink2)}
+.sim-controls select,.sim-controls input{height:30px;border:1px solid var(--line);border-radius:6px;background:#fffdf7;padding:4px 8px;color:var(--ink);font-family:inherit;font-size:11px}
+.sim-controls select{min-width:190px}
+.sim-controls input{width:78px}
+.sim-controls .btn{height:30px;padding:5px 9px;font-size:10.5px}
+.sim-readout{padding:7px 2px;color:var(--ink2);font-size:11px;min-height:29px}
+.sim-map-wrap{flex:1;min-height:270px;display:grid;place-items:center;background:linear-gradient(180deg,#fbfaf7,#f6f1e8);border:1px solid #e8deca;border-radius:10px;overflow:hidden}
+#sim-map{width:100%;height:100%;max-height:570px}
+#sim-map .land{stroke:#fff;stroke-width:1.8;stroke-linejoin:round}
+#sim-map .sim-region{cursor:default}
+#sim-map text{font-size:9px;fill:#3a3128;text-anchor:middle;pointer-events:none;font-weight:700}
+.sim-aside{display:flex;flex-direction:column;gap:9px;min-height:0;overflow:auto}
+.sim-card{border:1px solid #e3d5bb;background:#fbf7ec;border-radius:9px;padding:10px}
+.sim-card h3{font-size:11.5px;letter-spacing:.06em;margin:0 0 8px;color:#766344}
+.sim-feed-card{flex:1;min-height:120px}
+.sim-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sim-stat{padding:7px;background:#f2e8d5;border-radius:7px}
+.sim-stat b{display:block;font-size:17px;color:#654d2f;font-family:system-ui,sans-serif}
+.sim-stat span{font-size:9.5px;color:#8a7a61}
+.sim-rank-row{display:grid;grid-template-columns:20px 1fr 40px;gap:5px;align-items:center;padding:5px 0;border-bottom:1px solid #e9dfcd;font-size:10.5px}
+.sim-rank-row:last-child{border:0}
+.sim-rank-row .n{color:#9a8668;font-family:system-ui,sans-serif}
+.sim-rank-row b{font-weight:600}
+.sim-rank-row .count{text-align:right;font-family:system-ui,sans-serif}
+.sim-feed-item{font-size:10.5px;line-height:1.65;padding:5px 0;border-bottom:1px dotted #ddcfb3;color:#655841}
+.sim-feed-item:last-child{border:0}
+.sim-status{margin-right:auto;font-size:10.5px}
+@media(max-width:1280px){
+ .stage{grid-template-columns:minmax(290px,27%) minmax(0,1fr) minmax(300px,27%)}
+ .topbar{padding:0 10px;gap:8px}.counters{gap:4px}.header-action{padding:6px 8px;font-size:11px}.brand{font-size:15px}
+}
+@media(max-width:980px){
+ #app{grid-template-rows:58px minmax(0,1fr) 66px}
+ .stage{grid-template-columns:minmax(250px,39%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) 250px;overflow:auto}
+ .stage>.panel:first-child{margin-right:3px}.stage>aside.panel{grid-column:1/-1;grid-row:2;margin:8px 0 0;min-height:230px}
+ .center{min-height:390px}.hide-sm{display:none!important}.sim-body{grid-template-columns:minmax(0,1fr) 240px}
+ .top-state{display:none}
+}
+@media(max-width:650px){
+ body{overflow:auto}#app{height:auto;min-height:100vh;grid-template-rows:auto 1fr auto}
+ .topbar{min-height:58px;flex-wrap:wrap;padding:7px 10px}.brand{font-size:14px}.counters{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+ .header-action{font-size:10px;padding:5px 7px}.end-nav{font-size:10px;padding:5px 8px}
+ .stage{display:flex;flex-direction:column;overflow:visible;padding:7px;gap:8px}
+ .stage>.panel:first-child,.stage>aside.panel{margin:0}.stage>.panel:first-child{min-height:440px}.center{min-height:460px;order:0}.stage>.panel:first-child{order:1}.stage>aside.panel{order:2;min-height:390px}
+ .mapwrap{min-height:380px}.bottombar{overflow-x:auto;padding:4px 6px 9px}.tool{min-width:53px;padding:5px 7px}.tool .em{font-size:19px}
+ .sim-sheet{height:94vh;width:98vw;max-width:98vw}.sim-body{display:flex;flex-direction:column;overflow:auto}.sim-map-wrap{min-height:360px}.sim-aside{overflow:visible}
+ .sim-subtitle{display:none}.sim-controls{align-items:stretch}.sim-controls label{flex:1}.sim-controls select{min-width:0;width:100%}
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><span class="back" aria-hidden="true">←</span>都道府県バトルロワイヤル</div>
+    <div class="counters">
+      <span class="top-state"><b id="c-turn">1</b> ターン <span class="sep">／</span> 支配 <b id="c-own">1</b><span class="muted">/47</span></span>
+      <span class="chip hide-sm">資金 <b id="c-funds">0</b>億</span>
+      <span class="chip hide-sm">兵力 <b id="c-troops">0</b>万</span>
+      <span class="chip hide-sm">民心 <b id="c-morale">0</b></span>
+      <span class="chip" id="ap-chip">行動力 <b id="c-ap">3</b>/3</span>
+      <button class="btn header-action" onclick="openNews()">▤ イベント</button>
+      <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
+      <button class="btn header-action sim-nav" onclick="openSimulator()">✧ AIシミュレーター</button>
+      <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
+      <button class="btn primary end-nav" id="btn-end" onclick="endTurn()">ターン終了</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel">
+      <div class="p-head"><span class="ico">📖</span>タイムライン<span class="grow"></span><span class="dim" id="scene-idx">1/1</span></div>
+      <div class="p-body" id="timeline"></div>
+      <div class="inputbar">
+        <button class="mic" title="音声入力" onclick="voiceInput()">🎙</button>
+        <input id="action-input" type="text" placeholder="このターンの行動を追加…" onkeydown="if(event.key==='Enter')addAction()">
+        <button class="send" title="行動を追加" onclick="addAction()">＋</button>
+      </div>
+    </section>
+
+    <section class="center">
+      <div class="datebar">
+        <button class="nb" onclick="shiftScene(-1)">◀</button>
+        <div class="datepill" id="datepill">2026年6月25日</div>
+        <button class="nb" onclick="shiftScene(1)">▶</button>
+      </div>
+      <div class="mapwrap"><svg id="map" viewBox="0 0 690 648" aria-label="47都道府県地図"></svg><div id="map-status" class="map-status">県境データ読み込み中…</div></div>
+      <button class="worldbtn" onclick="openStats()">🗺 ワールド</button>
+    </section>
+
+    <aside class="panel">
+      <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>外交<span class="grow"></span><span class="dim" id="ap-note"></span></div>
+      <div class="chat-head" id="chat-head"></div>
+      <div class="p-body" id="chat-body"></div>
+      <div class="inputbar">
+        <button class="mic" title="音声入力" onclick="voiceInputChat()">🎙</button>
+        <input id="chat-input" type="text" placeholder="メッセージを入力…" onkeydown="if(event.key==='Enter')sendChat()">
+        <button class="send" title="送信" onclick="sendChat()">➤</button>
+      </div>
+    </aside>
+  </main>
+
+  <div class="bottombar">
+    <button class="tool" onclick="document.getElementById('timeline').scrollTop=0"><span class="em">▤</span>タイムライン</button>
+    <button class="tool" onclick="focusChat()"><span class="em">▢</span>外交</button>
+    <button class="tool" onclick="openNews()"><span class="em">▧</span>イベント</button>
+    <button class="tool" onclick="openRanking()"><span class="em">♜</span>戦績</button>
+    <button class="tool" onclick="openLog()"><span class="em">▤</span>記録</button>
+    <button class="tool" onclick="openStats()"><span class="em">◉</span>情勢</button>
+    <button class="tool sim-tool" onclick="openSimulator()"><span class="em">✧</span>AIシミュ</button>
+    <button class="tool" onclick="openSettings()"><span class="em">＋</span>設定</button>
+  </div>
+</div>
+
+<div id="tip" class="tip"></div>
+<div id="toast"></div>
+
+<div class="modal" id="m-start">
+  <div class="sheet startsheet">
+    <div class="sh-head"><h2>都道府県バトルロワイヤル</h2><span class="dim" style="font-size:11px">47県による生存戦略</span></div>
+    <div class="sh-body">
+      <p class="lead">日本の47都道府県が、最後の1県になるまで生き残りをかけて戦う<b>大戦略シミュレーション</b>です。<br>
+      AIによる自由な外交・戦略：決まったコマンドではなく、<b>自由な文章</b>で指示や外交メッセージを送れます。各都道府県の地理・歴史・性格を踏まえて反応し、戦況が書き換わります。<br>
+      連動するシステム：あなたの決断ひとつで、物語・地図の勢力図・経済・新聞・各県との関係性が<b>リアルタイムに連動</b>します。</p>
+      <div class="field"><label>あなたが率いる都道府県を選択</label></div>
+      <div class="startgrid" id="startgrid"></div>
+    </div>
+    <div class="sh-foot">
+      <button class="btn" onclick="resumeGame()" id="btn-resume" style="display:none">続きから</button>
+      <button class="btn" onclick="startRandom()">おまかせで開始</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="m-news"><div class="sheet" style="max-width:min(760px,94vw)">
+  <div class="sh-head"><h2>日刊 都道府県新聞</h2><button class="x" onclick="closeModal('m-news')">✕</button></div>
+  <div class="sh-body" id="news-body"></div>
+  <div class="sh-foot"><button class="btn" onclick="openBackIssues()">バックナンバー</button><button class="btn primary" onclick="closeModal('m-news')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-stats"><div class="sheet" style="max-width:min(860px,94vw)">
+  <div class="sh-head"><h2>ワールド情勢</h2><button class="x" onclick="closeModal('m-stats')">✕</button></div>
+  <div class="sh-body" id="stats-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-stats')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-rank"><div class="sheet" style="max-width:min(700px,94vw)">
+  <div class="sh-head"><h2>戦績・勢力ランキング</h2><button class="x" onclick="closeModal('m-rank')">✕</button></div>
+  <div class="sh-body" id="rank-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-rank')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-log"><div class="sheet" style="max-width:min(760px,94vw)">
+  <div class="sh-head"><h2>記録（全ターン）</h2><button class="x" onclick="closeModal('m-log')">✕</button></div>
+  <div class="sh-body" id="log-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-log')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-help"><div class="sheet" style="max-width:min(720px,94vw)">
+  <div class="sh-head"><h2>遊び方</h2><button class="x" onclick="closeModal('m-help')">✕</button></div>
+  <div class="sh-body" id="help-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-help')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-settings"><div class="sheet" style="max-width:min(620px,94vw)">
+  <div class="sh-head"><h2>設定 / AI接続</h2><button class="x" onclick="closeModal('m-settings')">✕</button></div>
+  <div class="sh-body" id="settings-body"></div>
+  <div class="sh-foot"><button class="btn" onclick="clearSave()">セーブを消す</button><button class="btn primary" onclick="saveSettings()">保存</button></div>
+</div></div>
+
+<div class="modal" id="m-simulator">
+  <div class="sheet sim-sheet">
+    <div class="sh-head"><h2>AIシミュレーター</h2><span class="dim sim-subtitle">47県が独立した目標・性格・資金・記憶を持って自律行動します（本編とは別世界）</span><button class="x" onclick="closeModal('m-simulator')">✕</button></div>
+    <div class="sh-body sim-body">
+      <section class="sim-main">
+        <div class="sim-controls">
+          <label>初期状態
+            <select id="sim-source"><option value="current">現在の勢力図をコピー（本編は変更しない）</option><option value="new">47県の新規世界</option></select>
+          </label>
+          <label>上限ターン
+            <input id="sim-max-turns" type="number" min="1" max="1000" value="120">
+          </label>
+          <button class="btn primary" onclick="simStart()">シミュレーション開始</button>
+          <button class="btn" onclick="simAdvance(1)">1ターン</button>
+          <button class="btn" onclick="simAdvance(10)">10ターン</button>
+          <button class="btn" onclick="simAdvance(50)">50ターン</button>
+          <button class="btn" id="sim-auto-btn" onclick="simAuto()">▶ 自動再生</button>
+          <button class="btn" onclick="simPause()">停止</button>
+        </div>
+        <div id="sim-readout" class="sim-readout">初期状態を選んで「シミュレーション開始」を押してください。</div>
+        <div class="sim-map-wrap"><svg id="sim-map" viewBox="0 0 690 648" role="img" aria-label="AIシミュレーションの勢力図"></svg></div>
+      </section>
+      <aside class="sim-aside">
+        <section class="sim-card"><h3>シミュレーション概要</h3><div id="sim-overview" class="dim">まだ開始していません。</div></section>
+        <section class="sim-card"><h3>勢力ランキング</h3><div id="sim-ranking" class="dim">開始すると順位が表示されます。</div></section>
+        <section class="sim-card sim-feed-card"><h3>AIの動き</h3><div id="sim-feed" class="dim">AI同士の会話、政策判断、協定、交易、地域連携を記録します。</div></section>
+      </aside>
+    </div>
+    <div class="sh-foot"><span id="sim-status" class="dim sim-status">このシミュレーションは本編と分離されています。</span><button class="btn primary" onclick="closeModal('m-simulator')">閉じる</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-result"><div class="sheet" style="max-width:min(560px,94vw)">
+  <div class="sh-head"><h2>最終結果</h2></div>
+  <div class="sh-body" id="result-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="location.reload()">最初から</button></div>
+</div></div>
+
+<script>
+/* ============ 47都道府県データ ============ */
+const PREFS = [
+{gx:10,gy:0,w:2,name:"北海道",reg:"北海道",tr:"stoic",mil:72,eco:78,f:"広大な大地と自衛隊の要衝",h:345},
+{gx:9,gy:1,name:"青森",reg:"東北",tr:"proud",mil:58,eco:56,f:"津軽海峡とりんごの国",h:265},
+{gx:10,gy:1,name:"岩手",reg:"東北",tr:"stoic",mil:60,eco:55,f:"三陸の海と南部鉄器",h:258},
+{gx:9,gy:2,name:"秋田",reg:"東北",tr:"proud",mil:57,eco:58,f:"米どころと秋田犬",h:272},
+{gx:10,gy:2,name:"宮城",reg:"東北",tr:"merchant",mil:66,eco:68,f:"仙台伊達の城下町",h:250},
+{gx:8,gy:2,name:"山形",reg:"東北",tr:"loyal",mil:56,eco:62,f:"蔵王とさくらんぼ",h:280},
+{gx:9,gy:3,name:"福島",reg:"東北",tr:"stoic",mil:60,eco:63,f:"会津武士の気骨",h:266},
+{gx:8,gy:3,name:"新潟",reg:"中部",tr:"stoic",mil:62,eco:68,f:"越後の米と上杉の遺風",h:196},
+{gx:11,gy:3,name:"茨城",reg:"関東",tr:"opportunist",mil:63,eco:66,f:"鹿島臨海と霞ヶ浦",h:34},
+{gx:10,gy:3,name:"栃木",reg:"関東",tr:"loyal",mil:62,eco:64,f:"日光と宇都宮の要",h:26},
+{gx:9,gy:4,name:"群馬",reg:"関東",tr:"aggressive",mil:64,eco:63,f:"上州のからっ風と雷",h:40},
+{gx:10,gy:4,name:"埼玉",reg:"関東",tr:"merchant",mil:66,eco:72,f:"首都圏のベッドタウン",h:22},
+{gx:11,gy:4,name:"千葉",reg:"関東",tr:"merchant",mil:67,eco:74,f:"成田と京葉工業地帯",h:36},
+{gx:10,gy:5,name:"東京",reg:"関東",tr:"crafty",mil:74,eco:96,f:"日本の心臓、霞が関",h:18},
+{gx:10,gy:6,name:"神奈川",reg:"関東",tr:"merchant",mil:72,eco:90,f:"横須賀の軍港と横浜港",h:30},
+{gx:7,gy:4,name:"富山",reg:"中部",tr:"proud",mil:58,eco:64,f:"立山と薬売りの知恵",h:200},
+{gx:6,gy:4,name:"石川",reg:"中部",tr:"proud",mil:60,eco:66,f:"加賀百万石の誇り",h:186},
+{gx:5,gy:5,name:"福井",reg:"中部",tr:"stoic",mil:56,eco:62,f:"越前和紙と恐竜の谷",h:178},
+{gx:9,gy:5,name:"山梨",reg:"中部",tr:"cautious",mil:55,eco:58,f:"甲斐の山々と武田騎馬",h:210},
+{gx:8,gy:4,name:"長野",reg:"中部",tr:"stoic",mil:61,eco:63,f:"信濃の山岳と諏訪",h:192},
+{gx:7,gy:5,name:"岐阜",reg:"中部",tr:"crafty",mil:58,eco:60,f:"織田信長ゆかりの地",h:204},
+{gx:9,gy:6,name:"静岡",reg:"中部",tr:"merchant",mil:68,eco:74,f:"富士山と東海道の動脈",h:214},
+{gx:8,gy:6,name:"愛知",reg:"中部",tr:"merchant",mil:74,eco:90,f:"中京工業のエンジン",h:188},
+{gx:7,gy:7,name:"三重",reg:"近畿",tr:"opportunist",mil:59,eco:64,f:"伊勢神宮と四日市",h:52},
+{gx:6,gy:6,name:"滋賀",reg:"近畿",tr:"crafty",mil:57,eco:62,f:"琵琶湖と近江商人",h:44},
+{gx:5,gy:6,name:"京都",reg:"近畿",tr:"proud",mil:61,eco:78,f:"千年の都、公家の意地",h:38},
+{gx:5,gy:7,name:"大阪",reg:"近畿",tr:"merchant",mil:70,eco:88,f:"商人の街、天下の台所",h:48},
+{gx:4,gy:6,name:"兵庫",reg:"近畿",tr:"merchant",mil:68,eco:80,f:"神戸港と阪神工業",h:32},
+{gx:6,gy:7,name:"奈良",reg:"近畿",tr:"loyal",mil:54,eco:56,f:"大和の古墳と社寺",h:56},
+{gx:5,gy:8,name:"和歌山",reg:"近畿",tr:"stoic",mil:55,eco:57,f:"紀伊山地と熊野信仰",h:62},
+{gx:3,gy:6,name:"鳥取",reg:"中国",tr:"cautious",mil:50,eco:52,f:"鳥取砂丘と大山",h:288},
+{gx:2,gy:6,name:"島根",reg:"中国",tr:"proud",mil:51,eco:55,f:"出雲神話と石見銀山",h:296},
+{gx:3,gy:7,name:"岡山",reg:"中国",tr:"merchant",mil:60,eco:66,f:"晴れの国と瀬戸大橋",h:280},
+{gx:2,gy:7,name:"広島",reg:"中国",tr:"stoic",mil:66,eco:70,f:"安芸の毛利と原爆の記憶",h:274},
+{gx:1,gy:7,name:"山口",reg:"中国",tr:"crafty",mil:64,eco:68,f:"長州の志と維新",h:302},
+{gx:5,gy:9,name:"徳島",reg:"四国",tr:"opportunist",mil:54,eco:58,f:"阿波踊りと鳴門",h:126},
+{gx:4,gy:8,name:"香川",reg:"四国",tr:"merchant",mil:55,eco:61,f:"讃岐うどんと金比羅",h:136},
+{gx:3,gy:8,name:"愛媛",reg:"四国",tr:"loyal",mil:57,eco:62,f:"伊予水軍と道後温泉",h:118},
+{gx:3,gy:9,name:"高知",reg:"四国",tr:"aggressive",mil:56,eco:57,f:"土佐の自由民権と龍馬",h:142},
+{gx:1,gy:9,name:"福岡",reg:"九州",tr:"merchant",mil:72,eco:78,f:"博多商人と九州の玄関",h:12},
+{gx:0,gy:9,name:"佐賀",reg:"九州",tr:"proud",mil:56,eco:58,f:"肥前の陶磁と鍋島",h:4},
+{gx:0,gy:10,name:"長崎",reg:"九州",tr:"merchant",mil:63,eco:72,f:"貿易と祈りの港、軍港",h:20},
+{gx:1,gy:10,name:"熊本",reg:"九州",tr:"aggressive",mil:65,eco:67,f:"肥後の猛者と西南戦争",h:8},
+{gx:2,gy:9,name:"大分",reg:"九州",tr:"merchant",mil:57,eco:61,f:"豊後の石仏と別府",h:16},
+{gx:1,gy:11,name:"宮崎",reg:"九州",tr:"proud",mil:55,eco:59,f:"日向の神話と南国",h:0},
+{gx:1,gy:12,name:"鹿児島",reg:"九州",tr:"aggressive",mil:70,eco:66,f:"薩摩隼人と島津の気風",h:24},
+{gx:0,gy:13,name:"沖縄",reg:"沖縄",tr:"loyal",mil:48,eco:52,f:"琉球の海と基地の島",h:318}
+].map((p,i)=>({...p,id:i,
+  color:`hsl(${p.h},58%,74%)`,
+  dark:`hsl(${p.h},40%,48%)`,
+  light:`hsl(${p.h},62%,88%)`}));
+
+const BY_NAME={}; PREFS.forEach(p=>BY_NAME[p.name]=p);
+const byId=i=>PREFS[i];
+const byName=n=>BY_NAME[n];
+
+/* ---- 隣接（陸路・航路） ---- */
+const NB_RAW={
+"北海道":"青森","青森":"岩手,秋田","岩手":"秋田,宮城","秋田":"宮城,山形","宮城":"山形,福島",
+"山形":"福島,新潟","福島":"新潟,栃木,茨城,群馬","茨城":"栃木,埼玉,千葉","栃木":"群馬,埼玉",
+"群馬":"新潟,長野,埼玉","埼玉":"千葉,東京,長野,山梨","千葉":"東京","東京":"神奈川,山梨",
+"神奈川":"山梨,静岡","新潟":"長野,富山","富山":"長野,岐阜,石川","石川":"岐阜,福井",
+"福井":"岐阜,滋賀,京都","山梨":"長野,静岡","長野":"岐阜,愛知,静岡","岐阜":"福井,愛知,三重,滋賀",
+"静岡":"愛知","愛知":"三重","三重":"滋賀,京都,奈良,和歌山","滋賀":"京都,奈良",
+"京都":"奈良,大阪,兵庫","大阪":"兵庫,奈良,和歌山","兵庫":"鳥取,岡山","奈良":"和歌山",
+"和歌山":"","鳥取":"岡山,島根","島根":"広島,山口","岡山":"広島","広島":"山口",
+"山口":"","徳島":"香川,愛媛,高知","香川":"愛媛,岡山","愛媛":"高知","高知":"",
+"福岡":"佐賀,熊本,大分","佐賀":"長崎,熊本","長崎":"熊本","熊本":"大分,宮崎,鹿児島",
+"大分":"宮崎","宮崎":"鹿児島","鹿児島":"沖縄","沖縄":"鹿児島"
+};
+const NB={};
+PREFS.forEach(p=>NB[p.id]=[]);
+Object.entries(NB_RAW).forEach(([k,v])=>{
+  const a=byName(k).id;
+  (v?v.split(","):[]).forEach(n=>{const b=byName(n.trim()).id; if(!NB[a].includes(b))NB[a].push(b); if(!NB[b].includes(a))NB[b].push(a);});
+});
+
+/* ---- 旧国名・別名 ---- */
+const ALIAS=[
+["蝦夷","松前","石狩","十勝","釧路","函館","旭川","札幌","北海道"],
+["陸奥","津軽","下北","三八上北","青森"],["陸中","盛岡","釜石","花巻","岩手"],
+["羽後","秋田"],["陸前","仙台","石巻","宮城"],["羽前","置賜","庄内","山形"],
+["磐城","岩代","会津","相馬","福島"],["越後","佐渡","上越","長岡","新潟"],
+["常陸","水戸","つくば","茨城"],["下野","足利","那須","栃木"],["上野","上州","前橋","高崎","群馬"],
+["武蔵","浦和","さいたま","川越","埼玉"],["下総","上総","安房","成田","千葉"],
+["江戸","霞が関","永田町","東京"],["相模","横浜","湘南","小田原","神奈川"],
+["越中","富山"],["加賀","能登","金沢","石川"],["越前","若狭","敦賀","福井"],
+["甲斐","甲府","山梨"],["信濃","松本","諏訪","長野"],["美濃","飛騨","高山","岐阜"],
+["駿河","遠江","伊豆","沼津","静岡"],["尾張","三河","名古屋","豊橋","愛知"],
+["伊勢","志摩","四日市","三重"],["近江","彦根","滋賀"],["山城","丹波","丹後","京都"],
+["摂津","河内","和泉","堺","大阪"],["但馬","播磨","淡路","姫路","神戸","兵庫"],
+["大和","奈良"],["紀伊","熊野","高野山","和歌山"],["因幡","伯耆","米子","鳥取"],
+["出雲","石見","隠岐","松江","島根"],["備前","備中","美作","倉敷","岡山"],
+["安芸","備後","呉","広島"],["周防","長門","下関","萩","山口"],
+["阿波","鳴門","徳島"],["讃岐","高松","香川"],["伊予","松山","今治","愛媛"],["土佐","高知"],
+["筑前","筑後","博多","北九州","福岡"],["肥前","鍋島","唐津","佐賀"],["対馬","五島","佐世保","長崎"],
+["肥後","阿蘇","水俣","熊本"],["豊前","豊後","別府","大分"],["日向","都井","宮崎"],
+["薩摩","大隅","霧島","種子島","屋久島","鹿児島"],["琉球","首里","那覇","石垣","宮古","沖縄"]
+];
+const ALIAS_MAP={};
+ALIAS.forEach(arr=>{
+  const pn=arr[arr.length-1]; const t=byName(pn); if(!t) return;
+  arr.forEach(a=>{ if(ALIAS_MAP[a]===undefined) ALIAS_MAP[a]=t.id; });
+  ALIAS_MAP[pn]=t.id;
+});
+PREFS.forEach(p=>{ ALIAS_MAP[p.name]=p.id; });
+
+/* ---- 性格ボイス ---- */
+const TR_NAME={aggressive:"武闘派",cautious:"慎重派",merchant:"商魂",proud:"誇り高き者",stoic:"堅忍",opportunist:"日和見",loyal:"律儀",crafty:"策謀家"};
+const TR_DESC={
+ aggressive:"武力による決着を厭わない。交渉より前に兵を動かす。",
+ cautious:"損得を天秤にかける。勝てない戦はしない。",
+ merchant:"利益こそが正義。交易路と利権を最優先する。",
+ proud:"面子と歴史の重みを何より重んじる。",
+ stoic:"感情を表に出さず、耐えて機を待つ。",
+ opportunist:"強い者に与し、弱い者から奪う。",
+ loyal:"約束は守るが、裏切りは決して許さない。",
+ crafty:"表向きは穏やか、内では工作を巡らせる。"
+};
+
+/* ---- 台詞パーツ ---- */
+const V={
+ aggressive:{hi:["よくぞ申した。","面白い。","話が早い。"],mid:["ふむ。","聞こう。","それで?"],lo:["貴様、","生意気な。","二度目の警告だ。"],
+  win:["正面から叩き潰した。次はどこの頭を差し出せばいい?","兵の勢いが鈍らぬうちに畳みかける。","戦とはこうでなくてはならぬ。"],
+  lose:["ぬかった。だが兵はまだ残っている。","一度の敗北でこの戦を諦めると思うなよ。","退却は次戦の準備だ。"],
+  ally:["盟約か。破った時は容赦せぬぞ。","手を組む以上、こちらの先鋒に立つつもりでいろ。","よかろう。だが刃は常に研いでおく。"],
+  trade:["銭は兵より重い時もある。悪くない話だ。","その交易路、こちらにも利がある。","物資を回せ。兵站が切れれば戦は終わる。"],
+  sabo:["小賢しい真似を。","我が領に手を入れたな。","返り血を覚悟しろ。"],
+  threat:["脅しで動く兵などおらぬ。","その口を閉じろ。話はそれからだ。","戦いたいならいつでも受けて立つ。"],
+  demand:["代わりに兵糧千石を寄越せ。","ならば前線の指揮はこちらに預ける。","見返りとして、国境の通行を自由にさせろ。"],
+  close:["返事を待つ。","期限は三日。","覚悟を決めて答えよ。"]},
+ cautious:{hi:["穏やかな話は好ましい。","それなら話が進む。"],mid:["ふむ、続けて。","慎重に伺いたい。"],lo:["その話の根拠は?","担保はどこにある。"],
+  win:["計算通りとは言わぬが、悪くない。","損害は想定内だ。次はもっと安く済ませる。"],
+  lose:["深追いはせぬ。ここで引く。","読みが甘かった。兵力を立て直す。"],
+  ally:["条項を詰めたい。口約束では動かぬ。","同盟は結構。だが撤退条件も書面で残せ。"],
+  trade:["利はある。だが時期を見る。","交易は拒まぬ。関税の折半を条件に。"],
+  sabo:["証拠はあるのか。","寝返りを疑うのが先だ。","妙な動きがあるのは承知していた。"],
+  threat:["脅しは評価を下げるだけだ。","威圧で得られるのは一時の服従だけ。"],
+  demand:["先に一歩、こちらに渡せ。","保証として人質ではなく利権を寄越せ。"],
+  close:["一晩考えさせろ。","話は持ち帰る。"]},
+ merchant:{hi:["ようこそ、商談なら話が早い。","損得の話ならいくらでも。"],mid:["で、いくら?","条件を伺おう。"],lo:["それは商いにあらず。","搾取は長続きせぬ。"],
+  win:["利は取った。次はどう使う?","兵は銭で買える。だから銭を絶やさぬ。"],
+  lose:["損切りは済んだ。次の投資に移る。","兵を失うのは経費の無駄だ。"],
+  ally:["盟約……ならば交易条項を付けたい。","手を組むなら関税を下げ合おう。"],
+  trade:["よし、その話に乗る。倍の利で返せ。","港を使え。ただし埠頭の半分はこちらだ。"],
+  sabo:["嫌がらせか。マージンを削る真似を。","工作の費用はどこから出た?"],
+  threat:["武力より台帳を見せてくれ。","脅しには増税で応える。"],
+  demand:["利子の二割を寄越せ。","先行投資、そちら持ちでどうだ。"]},
+ proud:{hi:["面目は保っていただけるのだな。","よくぞ敬意を払った。"],mid:["それは我が県の歴史に失礼では?","続けよ。"],lo:["蔑みか。","無礼を許した覚えはない。"],
+  win:["見よ、この気概を。","誇りは兵の数に勝る。"],
+  lose:["耻は塗られた。必ず返す。","此度は不覚。だが格は落ちぬ。"],
+  ally:["対等の同盟であることを忘れるな。","名を連ねる以上、順列は同等だ。"],
+  trade:["交易は結構。だが安くは売らぬ。","品格ある商いを。"],
+  sabo:["汚い手を。","その卑劣さ、記憶した。","正々堂々と来い。"],
+  threat:["威嚇とは品のない。","頭を下げよ。話はそれからだ。"],
+  demand:["我が意地にかけて、礼を尽くせ。"],
+  close:["返答如何で、この関係は変わる。"]},
+ stoic:{hi:["聞くべき話なら聞こう。","静かで良い。"],mid:["……続けよ。","ふむ。"],lo:["その口上は要らぬ。","黙って聞いておったが。"],
+  win:["地は取った。兵を休めよ。","備えの差が出ただけのこと。"],
+  lose:["兵の質を上げる。それだけだ。","退いて、次に備える。"],
+  ally:["約束は守る。まず行動で示せ。","静観してきたが、ここで動く。"],
+  trade:["物資は常に足らぬ。助かる。","黙って受け取る。礼は後で。"],
+  sabo:["……手が入っておったか。","内を締め直す。"],
+  threat:["脅しには慣れておる。","兵は静かに動くものだ。"],
+  demand:["雪が解けるまで待て。","補給路をこちらに預けろ。"]},
+ opportunist:{hi:["その話、我が身に益は?","どちらに付けば得か、教えてくれ。"],mid:["悪くない。","で、周りはどう動いてる?"],lo:["強者の側に立つのが道理だ。","こちらの損になるなら聞かぬ。"],
+  win:["流れはこちらにある。","勝ち馬には乗るものだ。"],
+  lose:["見込み違いだった。仕切り直しだ。","損な役回りは御免だ。"],
+  ally:["強い方に付けばいい。今はそちらだ。","同盟は結構。だが情勢次第で見直す。"],
+  trade:["儲かるなら乗る。","利は? 数字で示してくれ。"],
+  sabo:["足元を掬う真似はやめろ。","見張っておるぞ。"],
+  threat:["怖い顔は得策ではない。","周りがどう出るか、まだ分からぬぞ。"],
+  demand:["手を貸す代わりに利を寄越せ。"]},
+ loyal:{hi:["義理を重んじる話は嬉しい。","それを聞いて安心した。"],mid:["ふむ。","話を伺う。"],lo:["義を欠く振る舞いは許せぬ。","約束が違うではないか。"],
+  win:["義は勝つ。","約束を果たしたまで。"],
+  lose:["此度の不義、忘れぬ。","敗れても義は失わぬ。"],
+  ally:["盟を結ぶ以上、最後まで裡切らぬ。","信義を誓おう。"],
+  trade:["困りごとがあるなら言ってくれ。","助け合うのが筋だ。"],
+  sabo:["恩を仇で返す気か。","信じておったのに。"],
+  threat:["脅しは信義を壊す。","それでも友でいたい。"],
+  demand:["困っているなら助ける。だが義だけは貸せぬ。"]},
+ crafty:{hi:["興味深い。","表向きは賛成しよう。"],mid:["裏では何を考えている?","……なるほど。"],lo:["その手は見えている。","私を謀る気か。"],
+  win:["策が嵌まった。","兵を使わずに済むのが上策だ。"],
+  lose:["一枚、読まれたか。","まだ切っていない札がある。"],
+  ally:["同盟? 構わぬ。互いに得をする形にしよう。","手を組む前に、腹の内を三割だけ見せ合おう。"],
+  trade:["金の流れを握る者が戦を制す。","利権の分配を緻密に。"],
+  sabo:["私の庭でことを構えるとは。","互いに工作しているのは承知だ。"],
+  threat:["脅しは策の内。だが逆効果だ。","口より先に手を打つのが私の流儀。"],
+  demand:["こちらの情報を寄越せ。","内通者を一人、預けろ。"]}
+};
+/* ============ 状態 ============ */
+const SAVE_KEY="pref_royale_v1";
+let S=null, SEL=null, TT=null;
+let SIM=null, SIM_TIMER=null;
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const col=[...Array(47).keys()];
+
+function newGame(playerId){
+  const p=PREFS[playerId];
+  S={
+    turn:1, day:0, player:playerId,
+    ap:3, funds:Math.round(p.eco*1.4), troops:Math.round(p.mil*1.8), morale:62,
+    owner:col.slice(),            // 各地域を支配している県
+    mil:PREFS.map(x=>x.mil), eco:PREFS.map(x=>x.eco),
+    rel:PREFS.map(x=>ri(-14,16)),
+    ally:PREFS.map(()=>false),
+    actions:[], scenes:[], news:[], log:[], chat:{},
+    seen:false, over:null, apUsed:0
+  };
+  S.rel[playerId]=100; S.ally[playerId]=true;
+  // 開始時の小競り合い（世界に動きがある状態から始める）
+  for(let i=0;i<6;i++){
+    const a=ri(0,46), b=pick(NB[a]);
+    if(!b&&b!==0) continue;
+    if(a===playerId||b===playerId) continue;
+    S.owner[b]=S.owner[a];
+  }
+  SEL=playerId;
+  S.scenes=[{t:"開戦の朝",e:"🌅",art:"misc",
+    cap:`${p.name}が動き出した。47県が最後の1県を決める戦に踏み出す。`}];
+  pushNews(buildOpeningNews(p));
+  S.log.push({day:0,turn:1,txt:`<b>${p.name}</b>が挙兵。47県による生存戦略が始まった。`});
+  save();
+}
+
+/* ---- セーブ ---- */
+function save(){
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({S,ts:Date.now()}));
+  }catch(e){}
+}
+function loadSave(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY); if(!raw) return null;
+    const o=JSON.parse(raw); if(!o||!o.S||!o.S.owner||o.S.owner.length!==47) return null;
+    return o.S;
+  }catch(e){return null;}
+}
+function clearSave(){ try{localStorage.removeItem(SAVE_KEY);}catch(e){} toast("セーブを削除しました"); setTimeout(()=>location.reload(),500); }
+
+/* ---- 集計 ---- */
+function ownedBy(id){ return S.owner.reduce((a,o,i)=>a+(o===id?1:0),0); }
+function playerTiles(){ return S.owner.reduce((a,o,i)=>{ if(o===S.player)a.push(i); return a;},[]) }
+function blocs(){
+  const m={}; S.owner.forEach((o,i)=>{ (m[o]=m[o]||[]).push(i); });
+  return Object.entries(m).map(([o,t])=>({owner:+o,tiles:t,mil:t.reduce((a,i)=>a+S.mil[i],0),
+    power:t.reduce((a,i)=>a+S.mil[i]+S.eco[i],0)})).sort((a,b)=>b.power-a.power);
+}
+function powerOf(ownerId){
+  const t=S.owner.reduce((a,o,i)=>{ if(o===ownerId)a.push(i); return a;},[]);
+  return {tiles:t.length, mil:t.reduce((a,i)=>a+S.mil[i],0), eco:t.reduce((a,i)=>a+S.eco[i],0)};
+}
+function frontsOf(ownerId){ // 他勢力と接している自領
+  const out=[];
+  S.owner.forEach((o,i)=>{ if(o!==ownerId) return;
+    NB[i].forEach(n=>{ if(S.owner[n]!==ownerId) out.push({from:i,to:n}); });
+  });
+  return out;
+}
+function incomeNow(){
+  const t=playerTiles();
+  const e=t.reduce((a,i)=>a+S.eco[i],0);
+  return Math.round(e*0.42*(0.6+S.morale/160));
+}
+function costWords(){ return `資金${Math.round(incomeNow())}億/日`; }
+
+/* ---- 日付 ---- */
+const MONTH_DAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
+function startDate(){ return {y:2026,m:6,d:25}; }
+function dateStr(off=0){
+  const d=startDate(); let {y,m,dd}= {y:d.y,m:d.m,dd:d.d};
+  let n=d.d+off;
+  // ループで月送り
+  let yy=d.y, mm=d.m, day=d.d, add=off;
+  while(add>0){ const lim=MONTH_DAYS[mm-1]; if(day+add<=lim){day+=add;add=0;} else {add-= (lim-day+1); day=1; mm++; if(mm>12){mm=1;yy++;} } }
+  return `${yy}年${mm}月${day}日`;
+}
+const dateShort=(off=0)=>dateStr(off*(S?1:1));
+
+/* ---- トースト ---- */
+function toast(msg){
+  const el=document.createElement("div"); el.className="toast"; el.textContent=msg;
+  document.getElementById("toast").appendChild(el);
+  setTimeout(()=>{el.style.transition="opacity .3s";el.style.opacity=0;setTimeout(()=>el.remove(),320);},2100);
+}
+/* ================= 語彙・意図解析 ================= */
+["東北","関東","中部","近畿","中国","四国","九州"].forEach(r=>delete ALIAS_MAP[r]);
+
+const INTENT_KEYS=[
+ ["attack",["攻撃","侵攻","攻め","叩け","落とせ","制圧","征伐","襲撃","進軍","占領","奪","軍を進","兵を進","攻略","進撃","撃破"]],
+ ["sabotage",["工作","内通","謀","攪乱","扇動","離間","スパイ","妨害","揺さぶ","切り崩","流言"]],
+ ["ally",["同盟","盟約","手を組","組ま","協力","連合","和議","講和","結盟","組もう","不戦"]],
+ ["trade",["交易","貿易","通商","商い","資金援助","投資","補給","経済","融資","献金","港"]],
+ ["recruit",["徴兵","兵力","増強","募兵","動員","兵を集","軍拡","徴発","徴集"]],
+ ["defense",["防御","守り","守備","備え","要塞","防衛","鉄壁","陣地","防塁","固め"]],
+ ["recon",["偵察","調査","探る","情報","斥候","視察","聞き込み","内情","様子を見"]],
+ ["threat",["脅","圧力","警告","最後通牒","恫喝","見せしめ"]],
+ ["demand",["要求","寄越","渡せ","譲れ","譲渡","割譲","提供","差し出せ"]],
+ ["invite",["会談","面会","使節","書簡","伺","相談","提案","打診","意見","聞かせ"]]
+];
+function detectIntents(text){
+  const hits=[];
+  INTENT_KEYS.forEach(([k,ws])=>{
+    if(ws.some(w=>text.includes(w))) hits.push(k);
+  });
+  return hits;
+}
+function findPlaces(text){
+  const keys=Object.keys(ALIAS_MAP).sort((a,b)=>b.length-a.length);
+  let hits=[],used=[];
+  keys.forEach(k=>{
+    let idx=text.indexOf(k);
+    while(idx>=0){
+      const end=idx+k.length;
+      if(!used.some(([s,e])=>idx<e&&end>s)){hits.push({id:ALIAS_MAP[k],at:idx,w:k});used.push([idx,end]);}
+      idx=text.indexOf(k,idx+1);
+    }
+  });
+  hits.sort((a,b)=>a.at-b.at);
+  const seen=new Set();
+  return hits.filter(h=>seen.has(h.id)?false:(seen.add(h.id),true));
+}
+const numInText=t=>{const m=t.match(/([0-9０-９]+)\s*(万|億|千|割|%)?/);return m?parseInt(m[1].replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))):null;};
+
+/* ================= 戦力計算 ================= */
+function frontierOf(target){
+  const own=NB[target].filter(n=>S.owner[n]===S.player);
+  return own;
+}
+function playerAtk(){
+  const t=playerTiles(); if(!t.length) return 10;
+  const mil=t.reduce((a,i)=>a+S.mil[i],0)/t.length;
+  const allyPower=S.owner.filter((o,i)=>o===S.player&&S.ally[i]).length;
+  return mil*0.6+S.troops*0.11+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16);
+}
+function defOf(t){
+  const own=S.owner[t], size=ownedBy(own);
+  return S.mil[t]*0.58+Math.min(size,8)*2.6+rnd(0,14);
+}
+function lossOf(x){ return Math.max(1,Math.round(x*0.16)); }
+
+/* ================= プレイヤー行動 ================= */
+function resolveAction(text){
+  const places=findPlaces(text);
+  const intents=detectIntents(text);
+  const main=intents[0]||(places.length?"invite":"invite");
+  const ev=[]; let msg="";
+  const P=byId(S.player);
+
+  if(main==="attack"){
+    const cand=places.filter(p=>S.owner[p.id]!==S.player);
+    const adj=cand.filter(p=>frontierOf(p.id).length>0);
+    const chosen=adj.length?adj[0]:(cand[0]||null);
+    const tgt=chosen?chosen.id:null;
+    if(tgt===null){ msg=`攻撃目標が定まっていない。地名を明示せよ。（例:${byId(NB[playerTiles()[0]][0]).name}へ侵攻）`; }
+    else if(frontierOf(tgt).length===0){ msg=`${byId(tgt).name}とは国境を接していない。まず中間の県を落とすか、航路を持つ県を確保せよ。`; }
+    else if(S.funds<6){ msg="軍资金が尽きかけている。交易か内政で資金を確保せよ。"; }
+    else{
+      S.funds-=6;
+      const A=playerAtk(), D=defOf(tgt);
+      const oldOwner=S.owner[tgt];
+      if(A>D){
+        S.owner[tgt]=S.player; S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
+        S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
+        S.rel[oldOwner]=clamp(S.rel[oldOwner]-28,-100,100);
+        msg=`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
+        ev.push({k:"capture",tile:tgt,from:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
+          e:"⚔",art:"war",body:`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
+      }else{
+        S.troops-=lossOf(S.troops*0.5); S.morale=clamp(S.morale-5,0,100);
+        S.rel[oldOwner]=clamp(S.rel[oldOwner]-14,-100,100);
+        msg=`${byId(tgt).name}の防備は固い。攻撃は跳ね返された。`;
+        ev.push({k:"fail",cap:`${byId(tgt).name}攻略に失敗`,e:"🛡",art:"war",
+          body:`${P.name}軍は${byId(tgt).name}の前線で足を止めた。損害は小さくない。`});
+      }
+    }
+  }
+  else if(main==="ally"){
+    const tgt=places[0]?places[0].id:null;
+    if(tgt===null||tgt===S.player){ msg="誰と盟を結ぶのか、県名を明示せよ。"; }
+    else{
+      const need=S.rel[tgt]>=10?true:Math.random()<0.25;
+      if(need && S.rel[tgt]>=10){
+        S.ally[tgt]=true; S.rel[tgt]=clamp(S.rel[tgt]+16,-100,100);
+        msg=`${byId(tgt).name}との同盟が成立した。以後、互いに兵を向けない。`;
+        ev.push({k:"ally",cap:`${P.name}―${byId(tgt).name} 盟約成立`,e:"🤝",art:"diplo",
+          body:`両県は不戦を誓った。${byId(tgt).name}の兵が国境から退く。`});
+      }else{
+        S.rel[tgt]=clamp(S.rel[tgt]+6,-100,100);
+        msg=`${byId(tgt).name}は即答を避けた。関係は少し改善した（関係${S.rel[tgt]}）。`;
+        ev.push({k:"noally",cap:`${byId(tgt).name}、盟約に難色`,e:"📜",art:"diplo",
+          body:`${byId(tgt).name}は「時期尚早」と答えた。交渉の余地は残っている。`});
+      }
+    }
+  }
+  else if(main==="trade"){
+    const tgt=places[0]?places[0].id:null;
+    const gain=Math.round(incomeNow()*(tgt!==null?0.9:0.55));
+    S.funds+=gain;
+    if(tgt!==null){ S.rel[tgt]=clamp(S.rel[tgt]+9,-100,100); S.morale=clamp(S.morale+2,0,100); }
+    msg=`交易路が開けた。資金${gain}億を獲得（現在${S.funds}億）。`;
+    ev.push({k:"trade",cap:`${P.name}、交易路を確保 資金${gain}億`,e:"💰",art:"econ",
+      body:`${tgt!==null?byId(tgt).name+"との":"沿海の"}交易が成立。兵站が潤い、民心もわずかに上向いた。`});
+  }
+  else if(main==="sabotage"){
+    const tgt=places[0]?places[0].id:null;
+    if(tgt===null){ msg="工作の対象県を明示せよ。"; }
+    else{
+      S.mil[tgt]=Math.max(20,S.mil[tgt]-5);
+      S.rel[tgt]=clamp(S.rel[tgt]-20,-100,100);
+      const flip=Math.random()<0.22 && S.mil[tgt]<40;
+      if(flip) S.owner[tgt]=S.player;
+      msg=`${byId(tgt).name}の内情が揺らいだ。兵力-5、関係${S.rel[tgt]}。${flip?"内通者が門を開け、同県は離反した。":""}`;
+      ev.push({k:"sabotage",cap:`${byId(tgt).name}で内紛、兵力低下`,e:"🕵",art:"politics",
+        body:`${P.name}の工作員が${byId(tgt).name}の内部を切り崩した。${flip?"同県は${P.name}側に転じた。":"動揺が広がっている。"}`});
+    }
+  }
+  else if(main==="recruit"){
+    const add=Math.round((S.funds*0.35)+S.eco[0]*0.2)||12;
+    S.troops+=add; S.funds=Math.max(0,S.funds-8); S.morale=clamp(S.morale-1,0,100);
+    msg=`徴兵を実施。兵力+${add}万（現在${S.troops}万）。`;
+    ev.push({k:"recruit",cap:`${P.name}、兵力を${add}万増強`,e:"🎖",art:"war",
+      body:`街道に徴兵令が貼り出され、若者が続々と集まった。`});
+  }
+  else if(main==="defense"){
+    S.morale=clamp(S.morale+6,0,100);
+    S.defBoost=(S.defBoost||0)+12;
+    msg="国境の防備を固めた。このターンの被攻撃ペナルティを軽減。";
+    ev.push({k:"def",cap:`${P.name}、国境に防塁を築く`,e:"🏯",art:"war",
+      body:`要所に陣地を構え、敵の侵攻に備えた。民心も落ち着く。`});
+  }
+  else if(main==="recon"){
+    const tgt=places[0]?places[0].id:null;
+    if(tgt!==null){ S.rel[tgt]=clamp(S.rel[tgt]+3,-100,100); S.reveal=S.reveal||{}; }
+    msg=tgt!==null?`${byId(tgt).name}の内情を探った。兵力${S.mil[tgt]}／経済${S.eco[tgt]}／関係${S.rel[tgt]}。`:"偵察隊を各方面に放った。";
+    ev.push({k:"recon",cap:"斥候、各地の動向を報告",e:"🔭",art:"misc",body:"各地の兵力と意図が少しずつ見えてきた。"});
+  }
+  else{
+    const tgt=places[0]?places[0].id:null;
+    S.morale=clamp(S.morale+2,0,100);
+    if(tgt!==null)S.rel[tgt]=clamp(S.rel[tgt]+4,-100,100);
+    msg="指示を記録した。直接的な効果は薄いが、評判はわずかに上がった。";
+    ev.push({k:"misc",cap:"評議の日",e:"🏛",art:"misc",body:"家老たちが集い、次なる手を論じた。"});
+  }
+  S.log.push({day:S.day,turn:S.turn,txt:`<b>${text.slice(0,40)}</b> — ${msg}`});
+  return {msg,ev,main,places};
+}
+/* ================= ターン解決 ================= */
+function addAction(){
+  const inp=document.getElementById("action-input");
+  const txt=inp.value.trim(); if(!txt) return;
+  if(S.ap<=0){ toast("行動力を使い切った。ターンを終了せよ。"); return; }
+  const places=findPlaces(txt), intents=detectIntents(txt);
+  const lab=labelOf(intents[0]||"invite",places);
+  S.actions.push({text:txt,label:lab});
+  S.ap--; inp.value="";
+  toast("行動を予約した（残り行動力 "+S.ap+"）");
+  renderAll(); save();
+}
+function labelOf(k,places){
+  const pn=places&&places[0]?places[0].w:"";
+  const M={attack:"侵攻",sabotage:"工作",ally:"同盟",trade:"交易",recruit:"徴兵",
+    defense:"防衛",recon:"偵察",threat:"威圧",demand:"要求",invite:"交渉"};
+  return (M[k]||"交渉")+(pn?"・"+pn:"");
+}
+function removeAction(i){ S.actions.splice(i,1); S.ap=Math.min(3,S.ap+1); renderAll(); save(); }
+
+function endTurn(){
+  if(S.over) return;
+  const ev=[];
+  // 1) プレイヤー行動の解決
+  S.actions.forEach(a=>{
+    const r=resolveAction(a.text);
+    if(r.msg) ev.push({type:"pl",cap:r.msg});
+    r.ev.forEach(e=>ev.push(e));
+  });
+  S.actions=[];
+  // 2) 経済・兵力
+  const inc=incomeNow();
+  S.funds+=inc;
+  S.troops=Math.max(0,S.troops+Math.round(1.2+playerTiles().length*0.15));
+  S.morale=clamp(S.morale+(S.morale<45?2:-1),0,100);
+  // 3) AIの行動
+  const ai=aiPhase(ev);
+  // 4) 関係の自然変化
+  S.rel=S.rel.map((r,i)=>i===S.player?r:clamp(r+(r<0?1:-0.5),-100,100));
+  // 5) 日付とターン
+  S.turn++; S.day+=3; S.ap=3; S.defBoost=0;
+  // 6) 新聞・場面・記録
+  pushNews(buildNews(ev,ai));
+  buildScenes(ev,ai);
+  // 7) 勝敗
+  checkOver();
+  // 8) 外交の新着（AIから話しかけてくる）
+  maybeIncomingChat(ai);
+  renderAll(); save();
+}
+
+/* ---- AI勢力の行動 ---- */
+function aiPhase(ev){
+  const out={attacks:[],lost:false,gained:false};
+  const bl=blocs().filter(b=>b.owner!==S.player);
+  const targets=[];
+  bl.forEach(b=>{
+    const nb=frontsOf(b.owner).filter(e=>S.owner[e.to]!==b.owner);
+    if(!nb.length) return;
+    const tr=PREFS[b.owner].tr;
+    let prob=0.42;
+    if(tr==="aggressive")prob=0.72; else if(tr==="opportunist")prob=0.6;
+    else if(tr==="merchant")prob=0.3; else if(tr==="loyal")prob=0.26; else if(tr==="cautious")prob=0.22;
+    if(Math.random()<prob) targets.push({b,edges:nb,tr});
+  });
+  // プレイヤー同盟は攻撃しない
+  targets.sort((a,b)=>b.b.power-a.b.power);
+  targets.slice(0,4).forEach(({b,edges})=>{
+    const e=pick(edges);
+    const tgt=e.to;
+    if(S.owner[tgt]===S.player && S.ally[b.owner] && S.rel[b.owner]>-40) return;
+    if(S.owner[tgt]===S.player && S.rel[b.owner]>25) return;
+    const atk=S.mil[tgt]*0.4+(b.mil/b.tiles.length)*0.42+rnd(0,14);
+    let def=S.mil[tgt]*0.6+rnd(0,14);
+    if(S.owner[tgt]===S.player) def+=(S.defBoost||0);
+    if(atk>def){
+      const prev=S.owner[tgt];
+      S.owner[tgt]=b.owner; S.mil[tgt]=Math.round(S.mil[tgt]*0.9);
+      S.rel[b.owner]=clamp(S.rel[b.owner]-6,-100,100);
+      out.attacks.push({win:true,by:b.owner,tile:tgt,prev});
+      if(prev===S.player){ out.lost=true; S.morale=clamp(S.morale-7,0,100); S.troops=Math.max(0,S.troops-4); }
+      ev.push({k:"ai",cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",
+        body:byId(b.owner).name+"の軍が"+byId(tgt).name+"の守りを破った。"+(prev===S.player?"我が領土が削られた。":"")});
+    }else{
+      out.attacks.push({win:false,by:b.owner,tile:tgt,prev:S.owner[tgt]});
+      ev.push({k:"ai",cap:byId(b.owner).name+"、"+byId(tgt).name+"で敗退",e:"🛡",art:"war",
+        body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
+    }
+  });
+  return out;
+}
+
+/* ---- 勝敗判定 ---- */
+function checkOver(){
+  const n=playerTiles().length;
+  if(n===0){ S.over={win:false,title:"滅亡",body:"我が県は地図から消えた。47県の生存競争は、別の県の手に落ちた。"}; }
+  else if(n===47){ S.over={win:true,title:"統一",body:"47すべての県が我が旗の下に。最後の1県として、この島は一つの国になった。"}; }
+}
+
+/* ---- 新聞 ---- */
+const HEAD={
+ win:["{A}軍、{B}を電撃制圧","{B}陥落 ― {A}の勢い止まらず","{A}の奇襲成功、{B}の守備隊崩壊","地図が塗り替わる ― {A}が{B}を併合"],
+ fail:["{A}軍、{B}攻略に失敗","{B}の防衛線、{A}の波状攻撃を退ける","膠着 ― {A}と{B}、国境でにらみ合い"],
+ ally:["{A}と{B}、不戦の盟約を締結","{A}・{B}同盟成立 周辺県に緊張","同盟の行方 ― {A}{B}両県の思惑"],
+ trade:["{A}、交易網を拡大 資金{¥}億円","港が動く ― {A}の商路に列島が注目","{A}の蔵が潤う 経済力で他県を圧倒か"],
+ sabotage:["{A}で内紛 情報工作の影に{B}","内部から崩れる{B} ― 犯人は誰か","{B}の要人失踪 県庁は沈黙"],
+ recruit:["{A}、大規模徴兵を発表 兵力{¥}万","{A}の街道に若者が集う","軍拡競争の火蓋 ― {A}が動いた"],
+ default:["{A}、評議を開催 次なる一手を協議","列島の勢力図、静かに動く","{A}の動きを各県が注視"]
+};
+function buildNews(ev,ai){
+  const arts=[];
+  const P=byId(S.player);
+  const captions=ev.filter(e=>e.cap).slice(0,4);
+  captions.forEach((e,i)=>{
+    let tpl="default", a=P.name, b="";
+    if(e.k==="capture"){tpl="win";a=byId(e.from?S.player:S.player).name;b=e.tile!==undefined?byId(e.tile).name:"";}
+    else if(e.k==="fail"){tpl="fail";}
+    else if(e.k==="ally"){tpl="ally";b=(e.cap.match(/―(.+?) /)||[])[1]||"";}
+    else if(e.k==="trade"){tpl="trade";}
+    else if(e.k==="sabotage"){tpl="sabotage";}
+    else if(e.k==="recruit"){tpl="recruit";}
+    let head=pick(HEAD[tpl]||HEAD.default);
+    head=head.replace("{A}",a).replace("{B}",b||"隣県").replace("{¥}",String(ri(4,9)));
+    arts.push({tag:["政治","軍事","経済","外交","社会"][i%5],head:head,body:e.cap+"。"+fluff()});
+  });
+  if(!arts.length) arts.push({tag:"社会",head:pick(HEAD.default).replace("{A}",P.name).replace("{B}","隣県"),body:"各地で小競り合いが続く。決定的な動きはまだない。"});
+  return {no:S.turn,date:dateStr(S.day),arts:arts.slice(0,3)};
+}
+function fluff(){
+  return pick([
+    "関係者によれば、交渉は難航しているという。",
+    "周辺県は警戒を強めており、国境の警備が増強された。",
+    "専門家は「今後三日が勝負」と指摘する。",
+    "住民の間では不安と期待が入り混じった声が聞かれる。",
+    "結末はまだ誰にも読めない。",
+    "ある家老は「兵は足りぬが、意地がある」と語った。"
+  ]);
+}
+function buildOpeningNews(p){
+  return {no:1,date:dateStr(0),arts:[
+    {tag:"社会",head:p.name+"、ついに動く ― 47県生存競争の幕開け",body:p.name+"が挙兵を宣言した。全国の県が一斉に警戒態勢に入り、国境では兵力の移動が確認されている。"},
+    {tag:"軍事",head:"各地で小競り合い 勢力図は流動的",body:"開戦初日から複数の県境で衝突が発生。既にいくつかの県が隣県の支配下に入ったとの情報もある。"},
+    {tag:"外交",head:"同盟か、併合か ― 各県の思惑交錯",body:"生き残るための鍵は外交にある。ある県の外交官は「今日の友は明日の敵」と語った。"}
+  ]};
+}
+function pushNews(n){ S.news.unshift(n); if(S.news.length>12)S.news.pop(); }
+
+/* ---- タイムラインの場面 ---- */
+function buildScenes(ev,ai){
+  const scenes=ev.filter(e=>e.cap).slice(0,3).map(e=>({t:e.cap.slice(0,18),e:e.e||"📜",art:e.art||"misc",cap:e.body||e.cap}));
+  if(!scenes.length){
+    scenes.push({t:"静かな前線",e:"🌾",art:"misc",cap:"大きな動きはない。だが各地で兵站が動き、次の戦の準備が進んでいる。"});
+  }
+  S.scenes=scenes.concat(S.scenes).slice(0,9);
+  S.sceneIdx=0;
+}
+function shiftScene(d){
+  if(!S.scenes.length)return;
+  S.sceneIdx=clamp((S.sceneIdx||0)+d,0,S.scenes.length-1); renderTimeline();
+}
+
+/* ---- 外交チャット ---- */
+function ensureChat(id){ S.chat[id]=S.chat[id]||[]; return S.chat[id]; }
+function sendChat(){
+  const inp=document.getElementById("chat-input");
+  const txt=inp.value.trim(); if(!txt||S.over) return;
+  const target=SEL; if(target===null){toast("先に地図から県を選べ。");return;}
+  const c=ensureChat(target);
+  c.push({who:"me",text:txt,day:S.day});
+  inp.value=""; renderChat();
+  const body=document.getElementById("chat-body");
+  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="● ● ●"; body.appendChild(tp);
+  body.scrollTop=body.scrollHeight;
+  Promise.resolve(respondTo(target,txt)).then(r=>{
+    tp.remove();
+    c.push({who:"them",text:r.text,day:S.day,fx:r.fx});
+    renderChat(); save();
+  }).catch(()=>{ tp.remove(); const r=replyTo(target,txt);
+    c.push({who:"them",text:r.text,day:S.day,fx:r.fx}); renderChat(); save(); });
+}
+function maybeIncomingChat(ai){
+  const cand=blocs().filter(b=>b.owner!==S.player&&!S.ally[b.owner]);
+  if(!cand.length||Math.random()>0.65) return;
+  const b=cand[Math.floor(Math.random()*Math.min(4,cand.length))];
+  const id=b.owner, tr=PREFS[id].tr;
+  if(S.rel[id]<-25){
+    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
+      text:pick(["前線が動いた。覚悟はできている。","我が領に手を出すなら、返り血を浴びるのはそちらだ。","兵を退け。でなければ、こちらの流儀で行く。"])});
+  }else if(S.rel[id]>20){
+    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
+      text:pick(["この混乱を共に生き延びたい。話をしよう。","そちらの動き、悪くない。互いに利のある形を探らぬか。","交易の窓口を開けよう。兵より銭だ。"])});
+  }else{
+    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
+      text:pick(["周辺が騒がしい。そちらの出方次第で、こちらの向きも変わる。","今は静観している。だが状況次第だ。","地図が塗り替わる時は、必ず誰かが裏切るものだ。"])});
+  }
+}
+/* ================= 外交返答（ルールベース） ================= */
+const POS=/友好|協力|同盟|助け|和平|交易|信頼|敬意|尊敬|ありがと|感謝|共に|一緒/;
+const NEG=/攻撃|屈服|降伏|支配|従え|脅|殺|滅ぼ|叩き|潰|服従|最後通牒|壊滅/;
+const ASK=/教え|伺|聞かせ|どう|いかが|意見|助言|提案/;
+
+function actorOf(id){ return S.owner[id]; }
+function relOf(id){ return S.rel[id]; }
+
+function replyTo(id,txt){
+  const real=actorOf(id);
+  const P=PREFS[real], tr=P.tr, me=PREFS[S.player];
+  const pl=findPlaces(txt), intents=detectIntents(txt);
+  const main=intents[0]||(ASK.test(txt)?"invite":"invite");
+  let dRel=0, fxExtra=[];
+  const pos=POS.test(txt), neg=NEG.test(txt);
+  if(pos) dRel+=5; if(neg) dRel-=10;
+  if(real===S.player) return {text:"……これは我が県である。誰に語りかけている?",fx:""};
+
+  // 同盟の成立判定
+  let alliedNow=false;
+  if(main==="ally"&&!S.ally[real]&&S.rel[real]>=8&&relOf(real)>-20){
+    S.ally[real]=true; alliedNow=true; dRel+=14; fxExtra.push("盟約成立");
+  }
+  // 交易
+  if(main==="trade"){
+    const g=Math.round(8+P.eco*0.18+relOf(real)*0.12);
+    if(relOf(real)>-30){ S.funds+=g; dRel+=6; fxExtra.push("資金+"+g+"億"); }
+  }
+  // 工作への反応
+  if(main==="sabotage"&&relOf(real)>-20){ S.mil[real]=Math.max(20,S.mil[real]-3); dRel-=8; fxExtra.push(P.name+"兵力-3"); }
+  // 攻撃を宣言された場合
+  if(neg&&pl.some(p=>actorOf(p.id)===real)){ dRel-=8; fxExtra.push("警戒を強めた"); }
+
+  S.rel[real]=clamp(S.rel[real]+dRel,-100,100);
+  const r=S.rel[real];
+
+  // 文生成
+  const v=V[tr];
+  const open=(neg?pick(v.lo):r>35?pick(v.hi):pick(v.mid));
+  let core="";
+  const key=main==="ally"?"ally":main==="trade"?"trade":main==="sabotage"?"sabo":
+            neg?"threat":main==="demand"?"demand":main==="attack"?"threat":null;
+  if(key&&v[key]) core=pick(v[key]);
+  if(!core) core=pick(v.mid);
+
+  const ctx=pick([
+    `${P.name}は${P.f}を持つ。${TR_NAME[tr]}の気質は、そう簡単には変わらぬ。`,
+    `${P.f}——これが我が県の背骨だ。`,
+    `${P.name}を${TR_NAME[tr]}と評するのは正しい。`,
+    `地理が我が県の命運を決めてきた。${P.f}、そこに誇りがある。`
+  ]);
+
+  const placeReply=pl.length?`${pl[0].w}のことか。${pick([
+    "あの地はこちらからも見える。動かせば分かるはずだ。",
+    "その名を出した以上、詮索は覚悟の上だろう。",
+    "その地の者たちは、我が県の旗を覚えている。"
+  ])}`:"";
+
+  const closeTxt=neg?pick(["返答は一度だけだ。","これ以上は言葉が足りぬ。兵で語ろう。"])
+    :r>30?pick(["良い話だ。続けよう。","条件を詰めたい。書面を寄越せ。"])
+    :pick(["持ち帰って検討する。","急かすな。こちらの都合がある。","三日待て。"]);
+
+  const body=[open,core,placeReply,ctx,closeTxt].filter(Boolean).join(" ");
+  const fxParts=[];
+  if(dRel) fxParts.push(`関係 ${dRel>0?"+":""}${dRel} → ${r}`);
+  fxExtra.forEach(x=>fxParts.push(x));
+  if(alliedNow) S.log.push({day:S.day,turn:S.turn,txt:`<b>${P.name}</b>と同盟を締結。`});
+  return {text:body,fx:fxParts.join(" ／ ")};
+}
+
+/* ---- 外部AI（OpenAI互換） ---- */
+function aiCfg(){
+  try{ return JSON.parse(localStorage.getItem("pref_royale_ai")||"{}"); }catch(e){ return {}; }
+}
+function aiOn(){ const c=aiCfg(); return !!(c.enabled&&c.endpoint&&c.key&&c.model); }
+
+function gameSnapshotFor(id){
+  return {
+    turn:S.turn,date:dateStr(S.day),
+    player:{name:PREFS[S.player].name,funds:S.funds,troops:S.troops,morale:S.morale,
+      tiles:playerTiles().map(i=>PREFS[i].name)},
+    you:{name:PREFS[id].name,personality:TR_NAME[PREFS[id].tr],personality_note:TR_DESC[PREFS[id].tr],
+      feature:PREFS[id].f,relation:S.rel[id],military:S.mil[id],economy:S.eco[id],
+      territory:S.owner.reduce((a,o,i)=>a+(o===id?[PREFS[i].name]:[]),[]).flat()},
+    standings:blocs().slice(0,8).map(b=>({name:PREFS[b.owner].name,tiles:b.tiles.length,power:b.power}))
+  };
+}
+
+async function aiReply(id,txt){
+  const c=aiCfg();
+  const snap=gameSnapshotFor(id);
+  const sys=`あなたは日本の都道府県を擬人化した大戦略シミュレーションの登場人物「${PREFS[id].name}」です。
+性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）
+地理・歴史: ${PREFS[id].f}
+一人称で、日本語で、2〜4文。時代がかった簡潔な口調。相手は「${PREFS[S.player].name}」。
+必ず次のJSONだけを返す: {"text":"台詞","rel_delta":-20..20の整数,"effects":{"funds":整数,"their_military":整数,"ally":true/false}}
+rel_deltaは相手への関係値の変化。台詞のみでなく、地理や歴史を踏まえた具体的な言及を必ず1つ入れる。`;
+  const user=`ゲーム状況JSON: ${JSON.stringify(snap)}\n\n相手の発言: ${txt}`;
+  const res=await fetch(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
+    method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},
+    body:JSON.stringify({model:c.model,temperature:0.9,
+      messages:[{role:"system",content:sys},{role:"user",content:user}],
+      response_format:{type:"json_object"}})
+  });
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const j=await res.json();
+  const raw=j.choices[0].message.content;
+  const o=JSON.parse(raw.replace(/```json|```/g,"").trim());
+  return o;
+}
+
+async function respondTo(id,txt){
+  const real=actorOf(id);
+  if(aiOn()){
+    try{
+      const o=await aiReply(real,txt);
+      const d=clamp(Number(o.rel_delta)||0,-20,20);
+      S.rel[real]=clamp(S.rel[real]+d,-100,100);
+      const fx=[];
+      if(d)fx.push(`関係 ${d>0?"+":""}${d} → ${S.rel[real]}`);
+      const e=o.effects||{};
+      if(e.funds){ S.funds=Math.max(0,S.funds+Number(e.funds)); fx.push(`資金 ${e.funds>0?"+":""}${e.funds}億`);}
+      if(e.their_military){ S.mil[real]=clamp(S.mil[real]+Number(e.their_military),15,100); fx.push(`${PREFS[real].name}兵力 ${e.their_military}`);}
+      if(e.ally){ S.ally[real]=true; fx.push("盟約成立"); }
+      return {text:String(o.text||"").slice(0,600),fx:fx.join(" ／ ")};
+    }catch(err){
+      const fb=replyTo(id,txt);
+      return {text:fb.text,fx:(fb.fx?fb.fx+" ／ ":"")+"AI接続失敗→内蔵エンジンで応答"};
+    }
+  }
+  return replyTo(id,txt);
+}
+/* ================= 描画 ================= */
+const $=id=>document.getElementById(id);
+const TW=56, TH=46, MAPW=TW*12, MAPH=TH*14;
+
+function renderAll(){
+  if(!S) return;
+  renderHeader(); renderTimeline(); renderMap(); renderChatHead(); renderChat();
+  $("datepill").textContent=dateStr(S.day);
+  $("ap-note").textContent="行動力 "+S.ap+"/3";
+  $("scene-idx").textContent=((S.sceneIdx||0)+1)+"/"+Math.max(1,S.scenes.length);
+  if(S.over) showResult();
+}
+
+function renderHeader(){
+  $("c-turn").textContent=S.turn;
+  $("c-own").textContent=playerTiles().length;
+  $("c-funds").textContent=S.funds;
+  $("c-troops").textContent=Math.round(S.troops);
+  $("c-morale").textContent=S.morale;
+  $("c-ap").textContent=S.ap;
+  $("btn-end").textContent=S.actions.length?`ターン終了（行動${S.actions.length}）`:"ターン終了";
+}
+
+/* ---------- タイムライン ---------- */
+function renderTimeline(){
+  const el=$("timeline"); if(!S) return;
+  const idx=clamp(S.sceneIdx||0,0,S.scenes.length-1);
+  const sc=S.scenes[idx]||{t:"静穏",e:"🌾",art:"misc",cap:"大きな動きはない。"};
+  const acts=S.actions.map((a,i)=>`<li class="act"><span class="k">${a.label}</span><span>${esc(a.text)}</span>
+    <button class="x" onclick="removeAction(${i})">✕</button></li>`).join("");
+  const inc=incomeNow();
+  el.innerHTML=`
+  <div class="scene"><div class="art ${sc.art}" data-e="${sc.e}"></div>
+    <div class="cap"><b>${esc(sc.t)}</b>${esc(sc.cap)}</div></div>
+  <div class="scene-nav">
+    <button class="nb" onclick="shiftScene(-1)">◀</button>
+    <span class="idx">${idx+1} / ${S.scenes.length}</span>
+    <button class="nb" onclick="shiftScene(1)">▶</button>
+    <span style="margin-left:auto;font-size:10px">${dateStr(S.day)}</span>
+  </div>
+  <div style="display:flex;gap:4px;font-size:10.5px;color:#8d7c62;margin-bottom:7px;flex-wrap:wrap">
+    <span class="chip" style="padding:2px 8px">資金 ${S.funds}億</span>
+    <span class="chip" style="padding:2px 8px">兵力 ${Math.round(S.troops)}万</span>
+    <span class="chip" style="padding:2px 8px">民心 ${S.morale}</span>
+    <span class="chip" style="padding:2px 8px">収入 ${inc}億/日</span>
+    <span class="chip" style="padding:2px 8px">前線 ${frontsOf(S.player).length}</span>
+    <span class="chip" style="padding:2px 8px">行動力 ${S.ap}/3</span>
+  </div>
+  <div style="font-size:10.5px;color:#8d7c62;letter-spacing:.08em;margin:2px 0 4px">このターンの行動</div>
+  ${acts?`<ul class="act-list">${acts}</ul>`:`<div class="logitem" style="border:none;padding:0 0 6px">まだ行動がない。下の欄に自由な文章で指示を書け。</div>`}
+  <div style="font-size:10.5px;color:#8d7c62;letter-spacing:.08em;margin:8px 0 2px">直近の記録</div>
+  ${S.log.slice(-5).reverse().map(l=>`<div class="logitem"><span class="d">${dateStr(l.day)}</span>${l.txt}</div>`).join("")}`;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- 地図 ---------- */
+
+/* ---------- 実境界の都道府県地図 ---------- */
+let PREFECTURE_SHAPES=null;
+async function loadPrefectureShapes(){
+  try{
+    const res=await fetch("./prefecture-shapes.json",{cache:"force-cache"});
+    if(!res.ok)throw new Error("境界データ HTTP "+res.status);
+    const data=await res.json(),index={};
+    data.forEach(s=>index[s.name]=s);
+    PREFECTURE_SHAPES=PREFS.map(p=>index[p.name]||null);
+    if(PREFECTURE_SHAPES.some(x=>!x))throw new Error("一部の都道府県形状が見つかりません");
+    renderMap();if(SIM)simRenderMap();
+    const badge=document.getElementById("map-status");
+    if(badge)badge.textContent="47都道府県の県境データ読み込み済み";
+  }catch(err){
+    console.error("prefecture map load failed:",err);
+    const badge=document.getElementById("map-status");
+    if(badge)badge.textContent="簡易地図で表示中（境界データ読込失敗）";
+  }
+}
+function mapTilePath(id){
+  const seed=id+1,cx=TW/2,cy=TH/2,pts=[];
+  for(let k=0;k<8;k++){
+    const a=(-Math.PI/2)+(Math.PI*2*k/8);
+    const rx=25+(Math.sin(seed*1.71+k*2.3)*2.2),ry=20+(Math.cos(seed*1.13+k*1.9)*2.0);
+    pts.push([cx+Math.cos(a)*rx,cy+Math.sin(a)*ry]);
+  }
+  return pts.map((pt,i)=>(i?'L':'M')+pt[0].toFixed(1)+','+pt[1].toFixed(1)).join(' ')+' Z';
+}
+function renderMap(){
+  const svg=$("map");let out="";
+  PREFS.forEach(p=>{
+    const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isSel=SEL===p.id;
+    const sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
+    if(sh){
+      out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
+        <title>${p.name} ／ 支配：${op.name} ／ 兵力 ${S.mil[p.id]} ／ 経済 ${S.eco[p.id]}</title>
+        <path class="land" d="${sh.d}" fill="${op.color}" fill-rule="evenodd"/>
+        <circle class="map-dot" cx="${sh.label[0]}" cy="${sh.label[1]}" r="2.1"/>
+        ${isSel?`<text x="${sh.label[0]}" y="${sh.label[1]-7}" class="map-name">${p.name}</text>`:""}
+      </g>`;
+    }else{
+      const dx=TW/2+Math.sin((p.id+1)*1.7)*7,dy=TH/2+Math.cos((p.id+1)*1.3)*6;
+      out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" transform="translate(${p.gx*TW},${p.gy*TH})">
+        <path class="land" d="${mapTilePath(p.id)}" fill="${op.color}"/>
+        <circle class="map-dot" cx="${dx}" cy="${dy}" r="2.4"/><text x="${TW/2}" y="${TH/2+3}">${p.name}</text>
+      </g>`;
+    }
+  });
+  svg.innerHTML=out;
+  svg.querySelectorAll(".tile").forEach(g=>{
+    const id=+g.dataset.i,select=()=>{SEL=id;renderMap();renderChatHead();renderChat();};
+    g.addEventListener("click",select);
+    g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select();}});
+    g.addEventListener("mousemove",ev=>showTip(ev,id));
+    g.addEventListener("mouseleave",hideTip);
+  });
+}
+
+function showTip(ev,id){
+  const p=PREFS[id], own=PREFS[S.owner[id]];
+  const r=S.rel[id];
+  const t=$("tip");
+  t.innerHTML=`<b>${p.name}</b>${S.owner[id]===id?"":"（"+own.name+"領）"}<br>
+    支配: ${own.name}／関係 <b>${r}</b><br>
+    兵力 ${S.mil[id]} ／ 経済 ${S.eco[id]}<br>
+    <span style="opacity:.75">${TR_NAME[p.tr]}・${p.f}</span>`;
+  t.style.left=Math.min(ev.clientX+12,innerWidth-250)+"px";
+  t.style.top=(ev.clientY-10)+"px";
+  t.classList.add("on");
+}
+function hideTip(){ $("tip").classList.remove("on"); }
+
+/* ---------- チャット ---------- */
+function renderChatHead(){
+  const el=$("chat-head");
+  if(SEL===null){ el.innerHTML=`<div class="dim" style="font-size:11.5px">地図の県をクリックして交渉を始める</div>`; return; }
+  const real=actorOf(SEL), p=PREFS[real];
+  const r=S.rel[real];
+  el.innerHTML=`
+    <div class="sw" style="background:linear-gradient(${p.color},${p.dark})">🏳</div>
+    <div><div class="nm">${p.name}${S.ally[real]?" <span style='font-size:9px;color:#8a6a45'>同盟</span>":""}</div>
+      <div class="sub">${TR_NAME[p.tr]}${real!==SEL?` ／ ${PREFS[SEL].name}は${p.name}領`:""}</div></div>
+    <div class="rel">関係<b>${r}</b><div style="margin-top:2px">兵力 ${S.mil[real]}</div></div>`;
+}
+function renderChat(){
+  const el=$("chat-body");
+  if(SEL===null){ el.innerHTML=`<div class="dim" style="font-size:11.5px;padding:6px">県を選ぶと、ここで自由文の外交ができる。<br><br>例：「${PREFS[S.player].name}と手を組まないか。九州の北半分はそちらに任せる」</div>`; return; }
+  const real=actorOf(SEL);
+  const c=ensureChat(real);
+  if(!c.length){
+    c.push({who:"them",day:S.day,fx:"関係 "+S.rel[real],
+      text:`${PREFS[real].name}だ。${PREFS[real].f}——この地を背負って立っている。何の用か。`});
+  }
+  el.innerHTML=c.map(m=>`${m.who==="them"?`<div class="divider">${dateStr(m.day)}</div>`:""}
+    <div class="msg ${m.who==="me"?"me":""}">
+      <div class="who">${m.who==="me"?PREFS[S.player].name:PREFS[real].name}</div>
+      ${esc(m.text)}
+      ${m.fx?`<div class="fx">${m.fx}</div>`:""}
+    </div>`).join("")+
+    `<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— ${dateStr(S.day)} ／ ${aiOn()?"外部AI接続中":"内蔵エンジン"} —</div>`;
+  el.scrollTop=el.scrollHeight;
+}
+
+/* ---------- モーダル ---------- */
+function openModal(id){ $(id).classList.add("open"); }
+function closeModal(id){ $(id).classList.remove("open"); if(id==="m-simulator") simPause(); }
+
+function openNews(){
+  const n=S.news[0]||buildOpeningNews(PREFS[S.player]);
+  $("news-body").innerHTML=paperHTML(n);
+  openModal("m-news");
+}
+function paperHTML(n){
+  return `<div class="paper">
+    <div class="mast">都道府県新聞</div>
+    <div class="sub"><span>${n.date}</span><span>第${n.no}号</span><span>号外</span></div>
+    ${n.arts.map((a,i)=>`${i===0?`<div class="hl">${esc(a.head)}</div>`:`<div class="hl" style="font-size:14px">${esc(a.head)}</div>`}
+      <div class="art"><span class="tag">${a.tag}</span>${esc(a.body)}</div>`).join("")}
+    <div class="sub" style="border:none"><span>編集：${PREFS[S.player].name}広報</span><span>残存 ${[...new Set(S.owner)].length}勢力</span></div>
+  </div>`;
+}
+function openBackIssues(){
+  $("news-body").innerHTML=S.news.map(n=>paperHTML(n)).join('<div style="height:14px"></div>');
+}
+
+function openStats(){
+  const bl=blocs();
+  const mine=bl.find(b=>b.owner===S.player)||{tiles:playerTiles().length,mil:0,eco:0,power:1};
+  const maxP=Math.max(...bl.map(b=>b.power),1);
+  $("stats-body").innerHTML=`
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px">
+      <div><span class="dim">支配</span> <b>${mine.tiles}</b>/47</div>
+      <div><span class="dim">資金</span> <b>${S.funds}</b>億</div>
+      <div><span class="dim">兵力</span> <b>${Math.round(S.troops)}</b>万</div>
+      <div><span class="dim">民心</span> <b>${S.morale}</b></div>
+      <div><span class="dim">収入</span> <b>${incomeNow()}</b>億/日</div>
+      <div><span class="dim">前線</span> <b>${frontsOf(S.player).length}</b></div>
+    </div>
+    <table class="st"><thead><tr><th>#</th><th>勢力</th><th>支配</th><th>兵力</th><th>経済</th><th>総合力</th><th>関係</th></tr></thead><tbody>
+    ${bl.map((b,i)=>{const p=PREFS[b.owner];
+      return `<tr><td class="num">${i+1}</td>
+        <td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};border:1px solid ${p.dark};margin-right:5px"></span>
+        <b>${p.name}</b>${b.owner===S.player?' <span class="dim">（自県）</span>':""}<div class="dim" style="font-size:10px">${TR_NAME[p.tr]}</div></td>
+        <td class="num">${b.tiles}</td><td class="num">${b.mil}</td><td class="num">${b.eco}</td>
+        <td><div class="bar"><i style="width:${Math.round(b.power/maxP*100)}%"></i></div></td>
+        <td class="num">${b.owner===S.player?"—":S.rel[b.owner]}</td></tr>`;}).join("")}
+    </tbody></table>
+    <div class="dim" style="font-size:10.5px;margin-top:10px">全47県中、${bl.length}勢力が生き残っている。</div>`;
+  openModal("m-stats");
+}
+
+function openRanking(){
+  const bl=blocs();
+  const me=bl.findIndex(b=>b.owner===S.player)+1;
+  $("rank-body").innerHTML=`
+    <div style="text-align:center;margin-bottom:12px">
+      <div style="font-size:12px;color:#8d7c62">現在の順位</div>
+      <div style="font-size:34px;letter-spacing:.1em;color:#8a6a45">第 ${me||"—"} 位</div>
+      <div class="dim" style="font-size:11px">${playerTiles().length}県を支配 / 残存${bl.length}勢力</div>
+    </div>
+    ${bl.slice(0,10).map((b,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #e3d6bd">
+      <div style="width:20px;text-align:right;font-family:system-ui;font-size:11px;color:#8d7c62">${i+1}</div>
+      <div style="flex:1;font-size:12px">${PREFS[b.owner].name}${b.owner===S.player?' <span class="dim">（自県）</span>':""}</div>
+      <div style="width:90px"><div class="bar"><i style="width:${Math.round(b.power/bl[0].power*100)}%"></i></div></div>
+      <div style="width:36px;text-align:right;font-family:system-ui;font-size:11px">${b.tiles}</div></div>`).join("")}`;
+  openModal("m-rank");
+}
+
+function openLog(){
+  $("log-body").innerHTML=S.log.slice().reverse().map(l=>
+    `<div class="logitem"><span class="d">${dateStr(l.day)}・第${l.turn}T</span>${l.txt}</div>`).join("")
+    ||`<div class="dim">まだ記録がない。</div>`;
+  openModal("m-log");
+}
+
+function openHelp(){
+  $("help-body").innerHTML=`
+  <p class="lead">日本の47都道府県が、最後の1県になるまで生き残りをかけて戦う大戦略シミュレーションです。</p>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">1. 自由文で指示する</h3>
+  <p style="font-size:12px;line-height:1.9;margin:0">決まったコマンドはない。左の入力欄に「${PREFS[S.player].name}軍を${byId((NB[playerTiles()[0]]&&NB[playerTiles()[0]].length)?NB[playerTiles()[0]][0]:1).name}へ進め」のように書き、ターンを終了すると解釈・実行される。行動力は1ターン3回まで。</p>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">2. 解釈される意図</h3>
+  <table class="st"><thead><tr><th>例</th><th>解釈</th><th>効果</th></tr></thead><tbody>
+  <tr><td>〜へ侵攻／攻略</td><td>攻撃</td><td>隣接県のみ。資金6億。勝てば領土化</td></tr>
+  <tr><td>〜と同盟／手を組む</td><td>同盟</td><td>関係10以上で成立。以後攻撃されにくい</td></tr>
+  <tr><td>〜と交易／港を開く</td><td>交易</td><td>資金獲得・関係改善</td></tr>
+  <tr><td>〜で工作／内通</td><td>工作</td><td>相手兵力-5、関係悪化。条件次第で離反</td></tr>
+  <tr><td>徴兵／兵力増強</td><td>徴兵</td><td>兵力増、資金-8億</td></tr>
+  <tr><td>国境を固める</td><td>防衛</td><td>民心+6、被侵攻に強い</td></tr>
+  </tbody></table>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">3. 外交チャット</h3>
+  <p style="font-size:12px;line-height:1.9;margin:0">地図の県をクリックすると右側で対話できる。各県は地理・歴史・性格（武闘派／慎重派／商魂／誇り高き者／堅忍／日和見／律儀／策謀家）に基づいて返答し、関係値が変化する。</p>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">4. AIシミュレーター</h3>
+  <p style="font-size:12px;line-height:1.9;margin:0">本編とは別のコピー世界で、47県のAIが外交・経済・共同経済圏づくりを自動進行する。1ターンずつ、10ターンずつ、または自動再生で観察できる。シミュレーターの結果は本編のセーブに影響しない。</p>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">5. 連動するシステム</h3>
+  <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、関係値、記録すべてに同時に反映される。47県すべてを支配すれば統一、自県を失えば滅亡。</p>`;
+  openModal("m-help");
+}
+
+function openSettings(){
+  const c=aiCfg();
+  $("settings-body").innerHTML=`
+    <div class="field"><label>外部AI（OpenAI互換API）を使う</label>
+      <div class="switch"><input type="checkbox" id="s-enabled" ${c.enabled?"checked":""}>
+        <span style="font-size:11.5px">有効にすると外交の返答をLLMが生成（失敗時は内蔵エンジンに自動フォールバック）</span></div>
+    </div>
+    <div class="field"><label>エンドポイント</label>
+      <input type="text" id="s-endpoint" value="${esc(c.endpoint||"https://api.openai.com/v1")}" placeholder="https://api.openai.com/v1">
+      <div class="hint">/chat/completions を付けずにベースURLを入力（互換サーバーも可）</div></div>
+    <div class="field"><label>モデル</label>
+      <input type="text" id="s-model" value="${esc(c.model||"gpt-4o-mini")}" placeholder="gpt-4o-mini"></div>
+    <div class="field"><label>APIキー</label>
+      <input type="password" id="s-key" value="${esc(c.key||"")}" placeholder="sk-...">
+      <div class="hint">キーはこの端末のlocalStorageにのみ保存され、指定エンドポイント以外には送信されない。公開の場での使用は避けること。</div></div>
+    <div class="field"><label>あなたの県</label>
+      <input type="text" value="${PREFS[S.player].name}" disabled></div>
+    <div class="hint" style="font-size:11px;line-height:1.9">※ 静的なHTMLのため、APIキー未設定時は内蔵のルールベース応答（意図解析＋47県の性格データ）で動作する。</div>`;
+  openModal("m-settings");
+}
+function saveSettings(){
+  const c={enabled:$("s-enabled").checked,endpoint:$("s-endpoint").value.trim(),
+    model:$("s-model").value.trim(),key:$("s-key").value.trim()};
+  localStorage.setItem("pref_royale_ai",JSON.stringify(c));
+  toast(c.enabled?"設定を保存（AIモード有効）":"設定を保存");
+  closeModal("m-settings");
+  renderChat();
+}
+
+/* ================= AIシミュレーター（本編から独立） =================
+   都道府県AIが外交・経済・地域連携を行う抽象シミュレーション。
+   本編の軍事処理やセーブデータには触れない。外部APIも不要。
+==================================================================== */
+function focusChat(){
+  const el=$("chat-input");
+  if(el){el.focus();el.scrollIntoView({block:"nearest",behavior:"smooth"});}
+}
+function openSimulator(){
+  simPause();
+  renderSimulator();
+  openModal("m-simulator");
+}
+
+function simStart(){
+  simPause();
+  const source=$("sim-source").value,useCurrent=source==="current";
+  const baseOwner=useCurrent&&S&&S.owner?S.owner.slice():col.slice();
+  const relations=Array.from({length:47},(_,i)=>Array.from({length:47},(_,j)=>{
+    if(i===j)return 100;
+    if(useCurrent&&S&&S.rel){
+      if(i===S.player)return clamp(Number(S.rel[j])||0,-100,100);
+      if(j===S.player)return clamp(Number(S.rel[i])||0,-100,100);
+      return clamp(Math.round(((Number(S.rel[i])||0)+(Number(S.rel[j])||0))/3),-100,100);
+    }
+    return ri(-8,12);
+  }));
+  const alliances=Array.from({length:47},()=>Array(47).fill(false));
+  if(useCurrent&&S&&S.ally)S.ally.forEach((v,i)=>{if(v&&i!==S.player){alliances[i][S.player]=true;alliances[S.player][i]=true;}});
+  const goals={
+    aggressive:"地域の主導権を外交で確保",cautious:"安定と生活水準を守る",
+    merchant:"交易と産業で繁栄する",proud:"文化と自治を守り抜く",
+    stoic:"インフラと長期成長を優先",opportunist:"有利な協力関係を探す",
+    loyal:"信頼できる連携圏を築く",crafty:"交渉と調整で影響力を高める"
+  };
+  SIM={
+    turn:useCurrent&&S?S.turn:1,startTurn:useCurrent&&S?S.turn:1,day:useCurrent&&S?S.day:0,
+    owner:baseOwner,relation:relations,alliances,
+    economy:PREFS.map((p,i)=>useCurrent&&S&&S.eco?Number(S.eco[i])||p.eco:p.eco),
+    agents:PREFS.map((p,i)=>({
+      id:i,goal:goals[p.tr],focus:p.tr,treasury:Math.round(p.eco*2.2),
+      publicTrust:55+ri(-8,8),mood:"情勢を見ている",lastAction:"開始準備",turns:0,
+      memory:[],policy:["産業投資","交通整備","文化交流","教育支援"][i%4]
+    })),
+    feed:[],maxTurns:clamp(parseInt($("sim-max-turns").value,10)||120,1,1000),
+    done:false,mode:useCurrent?"現在の勢力図から複製":"47県の新規世界",merged:0,agreements:0,trades:0,investments:0
+  };
+  SIM.feed.push({turn:SIM.turn,text:`${SIM.mode}で開始。47県それぞれに目標・性格・資金・記憶を持つ自律AIを配置しました。`});
+  simRender();$("sim-status").textContent="47県の自律AIシミュレーションを開始しました。";
+  toast("AIシミュレーターを開始しました");
+}
+
+function simActiveLeaders(){return [...new Set(SIM.owner)].sort((a,b)=>a-b);}
+function simCount(owner){return SIM.owner.reduce((n,o)=>n+(o===owner?1:0),0);}
+function simPower(owner){
+  return PREFS.reduce((v,p)=>v+(SIM.owner[p.id]===owner?SIM.economy[p.id]:0),0);
+}
+function simNeighbours(owner){
+  const targets={};
+  SIM.owner.forEach((o,i)=>{
+    if(o!==owner)return;
+    NB[i].forEach(j=>{
+      const other=SIM.owner[j];
+      if(other===owner)return;
+      if(!targets[other])targets[other]={owner:other,edges:[],border:0};
+      targets[other].edges.push({from:i,to:j});
+      targets[other].border++;
+    });
+  });
+  return Object.values(targets);
+}
+function simRelation(a,b){return SIM.relation[a][b];}
+function simSetRelation(a,b,v){
+  SIM.relation[a][b]=clamp(v,-100,100);
+  SIM.relation[b][a]=clamp(Math.round((SIM.relation[b][a]+v)/2),-100,100);
+}
+function simAddFeed(text){
+  SIM.feed.unshift({turn:SIM.turn,text});
+  if(SIM.feed.length>35)SIM.feed.length=35;
+}
+
+function simRemember(id,text){
+  const a=SIM.agents[id];a.memory.unshift({turn:SIM.turn,text});if(a.memory.length>6)a.memory.length=6;
+}
+function simAgentQuote(id,kind,target){
+  const p=PREFS[id],q=PREFS[target];
+  const lines={
+    merchant:[`${q.name}との交易路を整えたい。双方の産業に利益が出るはずだ。`,`市場を開き、物流と雇用を増やそう。`],
+    loyal:[`約束を守ることを前提に、長く続く協力関係を提案する。`,`困ったときに支え合える関係を築きたい。`],
+    cautious:[`条件を一つずつ確認しよう。地域の安定を損なわない協定にしたい。`,`急がず、双方に利益があるかを確かめたい。`],
+    proud:[`互いの文化と自治を尊重するなら、協力する価値がある。`,`対等な立場で地域の未来を話し合いたい。`],
+    stoic:[`交通と生活基盤を整えるため、実務的な連携を提案する。`,`長い目で見て、地域の暮らしを良くしよう。`],
+    opportunist:[`今の情勢なら協力する利点がある。条件を話し合おう。`,`周辺の動きを見て、互いに損のない選択をしたい。`],
+    crafty:[`双方の得意分野を組み合わせれば、より良い成果が出せる。`,`調整役を用意する。まずは小さな協定から始めよう。`],
+    aggressive:[`こちらの自治と利益を尊重するなら、対等な協力は歓迎する。`,`地域の主導権は守りつつ、実利のある連携を考えたい。`]
+  };
+  return pick(lines[p.tr]||lines.stoic);
+}
+function simWorldEvent(){
+  if(Math.random()>.075)return;
+  const id=ri(0,46),owner=SIM.owner[id],near=NB[id].slice(0,3);
+  const events=[
+    {text:`${PREFS[id].name}で広域交通整備が進み、周辺地域の物流が改善。`,run:()=>{SIM.economy[id]+=4;near.forEach(n=>SIM.economy[n]+=1.5);}},
+    {text:`${PREFS[id].name}が産業技術交流会を開催。複数県の企業が共同研究を開始。`,run:()=>{SIM.economy[id]+=3;near.forEach(n=>{const b=SIM.owner[n];if(b!==owner)simSetRelation(owner,b,simRelation(owner,b)+2);});}},
+    {text:`${PREFS[id].name}の文化交流週間に各地から参加者が集まり、地域間の理解が深まった。`,run:()=>{near.forEach(n=>{const b=SIM.owner[n];if(b!==owner)simSetRelation(owner,b,simRelation(owner,b)+4);});}},
+    {text:`${PREFS[id].name}で人材育成支援が始まり、中長期の地域経済に好影響。`,run:()=>{SIM.economy[id]+=2.5;SIM.agents[owner].publicTrust=clamp(SIM.agents[owner].publicTrust+3,0,100);}}
+  ];
+  const event=pick(events);event.run();SIM.economy[id]=clamp(SIM.economy[id],10,220);simAddFeed(event.text);simRemember(owner,"地域イベントに対応");
+}
+function simStep(){
+  if(!SIM||SIM.done)return;
+  const active=simActiveLeaders().slice().sort(()=>Math.random()-.5),acted=new Set();
+  for(const a of active){
+    const agent=SIM.agents[a],p=PREFS[a],territories=SIM.owner.map((o,i)=>o===a?i:-1).filter(i=>i>=0);
+    if(!territories.length)continue;
+    agent.turns++;
+    const neighbors=simNeighbours(a),economyBefore=territories.reduce((v,i)=>v+SIM.economy[i],0);
+    agent.treasury=clamp(agent.treasury+Math.max(1,Math.round(economyBefore*.035)),0,5000);
+    const bonus={
+      merchant:{trade:4,invest:2},loyal:{treaty:4,culture:2},cautious:{invest:3,policy:3},
+      proud:{culture:4,treaty:2},stoic:{invest:4,policy:2},opportunist:{treaty:3,trade:2},
+      crafty:{treaty:4,trade:1},aggressive:{policy:2,integrate:2}
+    }[p.tr]||{};
+    const candidate=neighbors.map(n=>{
+      const b=n.owner,rel=simRelation(a,b),compat=PREFS[b].tr===p.tr?3:0;
+      const powerDiff=Math.abs(simPower(a)-simPower(b));
+      return {...n,rel,score:n.border*1.5+rel*.11+compat-Math.min(8,powerDiff*.02)};
+    }).sort((x,y)=>y.score-x.score)[0];
+    const target=candidate?candidate.owner:null;
+    const options=[
+      {kind:"invest",score:3+(bonus.invest||0)+(agent.treasury>25?1:0)+Math.max(...territories.map(i=>220-SIM.economy[i]))*.012},
+      {kind:"policy",score:2.5+(bonus.policy||0)+(100-agent.publicTrust)*.035},
+      {kind:"culture",score:2+(bonus.culture||0)+(agent.publicTrust<65?1:0)},
+      {kind:"trade",score:neighbors.length?2.7+(bonus.trade||0)+(agent.treasury>15?1:0):0},
+      {kind:"treaty",score:candidate?2.2+(bonus.treaty||0)+Math.max(0,candidate.rel)*.045:0},
+      {kind:"integrate",score:candidate&&SIM.alliances[a][target]&&candidate.rel>82?2+(bonus.integrate||0):0}
+    ];
+    options.forEach(o=>o.score+=Math.random()*1.25);options.sort((x,y)=>y.score-x.score);
+    const choice=options[0].kind;agent.lastAction=choice;
+    if(choice==="invest"){
+      const region=territories.slice().sort((x,y)=>SIM.economy[x]-SIM.economy[y])[0],spend=Math.min(agent.treasury,ri(5,13));
+      SIM.economy[region]=clamp(SIM.economy[region]+1.2+spend*.14+(p.tr==="merchant"?.4:0),10,220);
+      agent.treasury-=spend;SIM.investments++;agent.publicTrust=clamp(agent.publicTrust+1.1,0,100);
+      if(Math.random()<.22)simAddFeed(`${p.name}が${PREFS[region].name}の産業・交通基盤に投資。`);
+      simRemember(a,`${PREFS[region].name}へ投資`);
+    }else if(choice==="policy"){
+      const action=pick(["教育支援","防災・環境整備","中小企業支援","行政手続きの効率化","観光と地域文化の振興"]);
+      agent.publicTrust=clamp(agent.publicTrust+ri(1,4),0,100);
+      territories.forEach(i=>SIM.economy[i]=clamp(SIM.economy[i]+.35,10,220));
+      if(Math.random()<.28)simAddFeed(`${p.name}が「${action}」を重点政策に決定。`);
+      simRemember(a,action+"を推進");
+    }else if(choice==="culture"){
+      const b=candidate?candidate.owner:ri(0,46);
+      if(b!==a){simSetRelation(a,b,simRelation(a,b)+ri(3,7));if(Math.random()<.55)simAddFeed(`${p.name}と${PREFS[b].name}が文化・教育交流を開始。`);simRemember(a,`${PREFS[b].name}との文化交流`);}
+      else agent.publicTrust=clamp(agent.publicTrust+2,0,100);
+    }else if(choice==="trade"&&candidate){
+      const b=candidate.owner,own=territories.slice().sort((x,y)=>SIM.economy[x]-SIM.economy[y])[0];
+      const other=SIM.owner.map((o,i)=>o===b?i:-1).filter(i=>i>=0).sort((x,y)=>SIM.economy[x]-SIM.economy[y])[0];
+      if(other!==undefined){
+        SIM.economy[own]=clamp(SIM.economy[own]+1.1,10,220);SIM.economy[other]=clamp(SIM.economy[other]+1.1,10,220);
+        simSetRelation(a,b,simRelation(a,b)+ri(2,5));SIM.trades++;
+        if(Math.random()<.5)simAddFeed(`${p.name}「${simAgentQuote(a,"trade",b)}」——${PREFS[b].name}と交易協定を締結。`);
+        simRemember(a,`${PREFS[b].name}と交易`);simRemember(b,`${p.name}との交易が進展`);
+      }
+    }else if(choice==="treaty"&&candidate){
+      const b=candidate.owner,rel=simRelation(a,b),sameGoal=SIM.agents[b].focus===agent.focus?.12:0;
+      const acceptance=clamp(.28+rel*.006+sameGoal+(PREFS[b].tr==="loyal"?.08:0),.08,.92);
+      const dialogue=simAgentQuote(a,"treaty",b);
+      if(Math.random()<acceptance){
+        SIM.alliances[a][b]=SIM.alliances[b][a]=true;simSetRelation(a,b,rel+ri(8,14));SIM.agreements++;
+        if(Math.random()<.9)simAddFeed(`${p.name}「${dialogue}」${PREFS[b].name}は条件に合意し、相互協力協定を締結。`);
+        simRemember(a,`${PREFS[b].name}と相互協力協定`);simRemember(b,`${p.name}からの協定提案を受諾`);
+      }else{
+        simSetRelation(a,b,rel-ri(1,3));if(Math.random()<.35)simAddFeed(`${p.name}の協力提案に対し、${PREFS[b].name}は追加条件を要請。`);
+        simRemember(a,`${PREFS[b].name}は協定条件の再検討を希望`);
+      }
+    }else if(choice==="integrate"&&candidate){
+      const b=candidate.owner;
+      if(SIM.alliances[a][b]&&simRelation(a,b)>88&&SIM.owner.some((o,i)=>o===b&&NB[i].some(n=>SIM.owner[n]===a))){
+        const region=SIM.owner.map((o,i)=>o===b?i:-1).filter(i=>i>=0).sort((x,y)=>SIM.economy[x]-SIM.economy[y])[0];
+        if(region!==undefined&&SIM.agents[b].publicTrust>55&&agent.publicTrust>55&&Math.random()<.12){
+          SIM.owner[region]=a;SIM.merged++;simSetRelation(a,b,simRelation(a,b)+2);
+          simAddFeed(`${PREFS[b].name}の住民協議で合意が成立。${PREFS[region].name}が${p.name}との共同自治圏に加わった。`);
+          simRemember(a,`${PREFS[region].name}との共同自治圏`);simRemember(b,`${PREFS[region].name}の共同自治参加を承認`);
+        }
+      }
+    }
+    acted.add(a);
+  }
+  for(let a=0;a<47;a++)for(let b=a+1;b<47;b++){
+    const r=simRelation(a,b),drift=SIM.alliances[a][b]?.22:(r<0?.16:-.12);
+    if(!acted.has(a)&&!acted.has(b))simSetRelation(a,b,r+drift);
+  }
+  simWorldEvent();SIM.turn++;SIM.day+=3;
+  const remain=simActiveLeaders().length;
+  if(remain<=1){SIM.done=true;simAddFeed("全地域が一つの共同自治圏となり、シミュレーションが完了しました。");}
+  else if(SIM.turn-SIM.startTurn>=SIM.maxTurns){SIM.done=true;simAddFeed(`設定した上限の${SIM.maxTurns}ターンに到達しました。各県の目標と関係記録を保存しました。`);}
+}
+
+function simAdvance(n=1){
+  if(!SIM){toast("先にシミュレーションを開始してください");return;}
+  simPause();
+  for(let i=0;i<n&&!SIM.done;i++)simStep();
+  simRender();
+  if(SIM.done)$("sim-status").textContent="シミュレーション終了。結果はこの画面内に保持されています。";
+}
+function simAuto(){
+  if(!SIM){simStart();}
+  if(!SIM||SIM.done)return;
+  if(SIM_TIMER){simPause();return;}
+  $("sim-auto-btn").textContent="Ⅱ 再生中";
+  $("sim-status").textContent="自動再生中…";
+  SIM_TIMER=setInterval(()=>{
+    if(!SIM||SIM.done){simPause();simRender();return;}
+    simStep();simRender();
+    if(SIM.done)simPause();
+  },420);
+}
+function simPause(){
+  if(SIM_TIMER){clearInterval(SIM_TIMER);SIM_TIMER=null;}
+  const b=$("sim-auto-btn");if(b)b.textContent="▶ 自動再生";
+  if(SIM&&!SIM.done&&$("m-simulator")&&$("m-simulator").classList.contains("open"))$("sim-status").textContent="一時停止中。続きから再開できます。";
+}
+
+function simRenderMap(){
+  if(!SIM)return;let out="";
+  PREFS.forEach(p=>{
+    const owner=SIM.owner[p.id],lead=PREFS[owner],sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
+    if(sh){
+      out+=`<g class="sim-region" data-i="${p.id}">
+        <title>${p.name} ／ ${lead.name}連携圏</title>
+        <path class="land" d="${sh.d}" fill="${lead.color}" fill-rule="evenodd"/>
+        <circle cx="${sh.label[0]}" cy="${sh.label[1]}" r="2" fill="#fffaf0" stroke="rgba(80,65,45,.6)" stroke-width="1"/>
+      </g>`;
+    }else{
+      const dx=TW/2+Math.sin((p.id+1)*1.7)*7,dy=TH/2+Math.cos((p.id+1)*1.3)*6;
+      out+=`<g transform="translate(${p.gx*TW},${p.gy*TH})"><path class="land" d="${mapTilePath(p.id)}" fill="${lead.color}"/><circle cx="${dx}" cy="${dy}" r="2.2" fill="#fffaf0"/><text x="${TW/2}" y="${TH/2+3}">${p.name}</text></g>`;
+    }
+  });
+  $("sim-map").innerHTML=out;
+}
+
+function simRender(){
+  if(!SIM){
+    $("sim-readout").textContent="初期状態を選び「シミュレーション開始」を押してください。";
+    $("sim-overview").textContent="まだ開始していません。";
+    $("sim-ranking").textContent="開始すると順位が表示されます。";
+    $("sim-feed").textContent="外交・経済圏・自発的な地域連携を記録します。";
+    $("sim-map").innerHTML="";
+    return;
+  }
+  const leaders=simActiveLeaders().map(id=>({id,count:simCount(id),power:simPower(id)})).sort((a,b)=>b.count-a.count||b.power-a.power);
+  const max=SIM.maxTurns;
+  const elapsed=SIM.turn-SIM.startTurn;
+  $("sim-readout").textContent=`第${SIM.turn}ターン ／ ${SIM.mode} ／ 残存 ${leaders.length}勢力 ／ 地域連携 ${SIM.merged}件`;
+  $("sim-overview").innerHTML=`<div class="sim-stat-grid">
+    <div class="sim-stat"><b>${elapsed}</b><span>経過ターン</span></div>
+    <div class="sim-stat"><b>${leaders.length}</b><span>残存勢力</span></div>
+    <div class="sim-stat"><b>${SIM.merged}</b><span>地域連携</span></div>
+    <div class="sim-stat"><b>${Math.round(elapsed/max*100)}%</b><span>上限進行率</span></div>
+  </div><div style="font-size:10px;color:#8a7a61;margin-top:8px">各県が性格・目標・資金・過去の関係履歴から、投資・交易・外交・文化交流を毎ターン選択します。</div>`;
+  $("sim-ranking").innerHTML=leaders.slice(0,12).map((b,i)=>`<div class="sim-rank-row"><span class="n">${i+1}</span><b><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${PREFS[b.id].color};margin-right:5px"></span>${PREFS[b.id].name}</b><span class="count">${b.count}県</span></div>`).join("")||"<div class='dim'>勢力データがありません。</div>";
+  $("sim-feed").innerHTML=SIM.feed.slice(0,18).map(e=>`<div class="sim-feed-item"><span style="color:#9a8668">第${e.turn}T</span>　${esc(e.text)}</div>`).join("");
+  simRenderMap();
+  $("sim-status").textContent=SIM.done?"シミュレーション終了。":"本編のセーブデータは変更されていません。";
+}
+function renderSimulator(){simRender();}
+
+/* ---------- 結果 ---------- */
+function showResult(){
+  const o=S.over; if(!o) return;
+  $("result-body").innerHTML=`<div class="result">
+    <div class="big ${o.win?"win":"lose"}">${o.title}</div>
+    <p style="font-size:12.5px;line-height:1.9;color:#4a4032">${esc(o.body)}</p>
+    <div class="dim" style="font-size:11px;margin-top:8px">
+      第${S.turn}ターン ／ ${dateStr(S.day)} ／ 支配 ${playerTiles().length}県</div>
+  </div>`;
+  if(!$("m-result").classList.contains("open")) openModal("m-result");
+}
+/* ================= 起動 ================= */
+function buildStartGrid(){
+  $("startgrid").innerHTML=PREFS.map(p=>`<button class="pbtn" onclick="startWith(${p.id})">
+    <b>${p.name}</b><span>${TR_NAME[p.tr]}</span>
+    <span style="font-size:9px">兵${p.mil} 経${p.eco}</span></button>`).join("");
+}
+function startWith(id){ closeModal("m-start"); newGame(id); SEL=id; renderAll(); toast(PREFS[id].name+"で開始"); }
+function startRandom(){ startWith(Math.floor(Math.random()*47)); }
+function resumeGame(){ closeModal("m-start"); renderAll(); }
+
+function voiceInput(){ startVoice("action-input"); }
+function voiceInputChat(){ startVoice("chat-input"); }
+function startVoice(target){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R){ toast("このブラウザは音声入力に対応していない"); return; }
+  const r=new R(); r.lang="ja-JP"; r.interimResults=false;
+  r.onresult=e=>{ $(target).value=e.results[0][0].transcript; $(target).focus(); };
+  r.onerror=()=>toast("音声入力を認識できなかった");
+  try{ r.start(); toast("話しかけてください"); }catch(e){}
+}
+
+/* ---- 初期化 ---- */
+(function init(){
+  buildStartGrid();
+  const saved=loadSave();
+  if(saved){
+    S=saved; SEL=S.player;
+    $("btn-resume").style.display="";
+    if(!S.rel) S.rel=PREFS.map(()=>0);
+    S.ally=S.ally||PREFS.map(()=>false);
+    S.actions=S.actions||[]; S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"前線に静寂が戻った。次の手を打て。"}];
+    S.news=S.news||[]; S.log=S.log||[]; S.chat=S.chat||{};
+    S.ap=S.ap===undefined?3:S.ap;
+  }else{
+    // 初回はテンポ重視で自動開始せず、選択待ち（裏で仮状態を作り描画）
+    newGame(Math.floor(Math.random()*47));
+    $("m-start").classList.add("open");
+  }
+  renderAll();
+  loadPrefectureShapes();
+})();
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape") document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));
+});
+
+/* デモ用：AIに再試行（電力切れ表示の代替） */
+window.retryPower=function(){ toast("再試行しました"); renderAll(); };
+</script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
