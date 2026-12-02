@@ -1,5 +1,7 @@
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const ALLOWED_ORIGIN = "https://cosmosapr3-code.github.io";
+const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "null"]);
+function corsOrigin(origin) { return ALLOWED_ORIGINS.has(origin) ? origin : ""; }
 const MAX_BODY = 48 * 1024;
 const MAX_MESSAGES = 16;
 const MAX_TOTAL_TEXT = 30000;
@@ -10,8 +12,9 @@ function json(data, status, origin) {
     "Cache-Control": "no-store",
     "Vary": "Origin"
   };
-  if (origin === ALLOWED_ORIGIN) {
-    headers["Access-Control-Allow-Origin"] = ALLOWED_ORIGIN;
+  const allowedOrigin = corsOrigin(origin);
+  if (allowedOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowedOrigin;
     headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
     headers["Access-Control-Allow-Headers"] = "Content-Type";
     headers["Access-Control-Max-Age"] = "86400";
@@ -43,7 +46,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
 
     if (request.method === "OPTIONS") {
-      if (origin !== ALLOWED_ORIGIN) return new Response(null, { status: 403 });
+      if (!ALLOWED_ORIGINS.has(origin)) return new Response(null, { status: 403 });
       return new Response(null, {
         status: 204,
         headers: {
@@ -56,7 +59,7 @@ export default {
       });
     }
 
-    if (origin && origin !== ALLOWED_ORIGIN) {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
       return fail("このサイトからの接続は許可されていません。", 403, "");
     }
 
@@ -69,8 +72,8 @@ export default {
       }, 200, origin);
     }
 
-    if (origin !== ALLOWED_ORIGIN) {
-      return fail("AIリクエストはゲームページから送信してください。", 403, "");
+    if (!ALLOWED_ORIGINS.has(origin)) {
+      return fail("AIリクエストは許可されたゲームページから送信してください。", 403, "");
     }
 
     if (request.method !== "POST" ||
