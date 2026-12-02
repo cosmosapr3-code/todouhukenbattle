@@ -56,7 +56,7 @@ export default {
       });
     }
 
-    if (origin && origin !== ALLOWED_ORIGIN) {
+    if (origin !== ALLOWED_ORIGIN) {
       return fail("このサイトからの接続は許可されていません。", 403, "");
     }
 
