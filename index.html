@@ -383,6 +383,17 @@ svg#map{max-height:100%;overflow:visible}
 @keyframes worldFxIcon{0%{transform:scale(.5) rotate(-15deg);opacity:0}70%{transform:scale(1.18) rotate(5deg)}100%{transform:scale(1);opacity:1}}
 @keyframes mapEventPulse{0%,100%{opacity:1}50%{opacity:.58}}
 @media(max-width:600px){.world-fx-card{padding:20px 17px}.world-fx-icon{font-size:48px}.world-fx-detail{font-size:12px}}
+
+/* 県同士の会話フィード */
+.world-talk-panel{margin:10px 0 12px;padding:9px 10px 8px;border:1px solid #e5d7bd;border-radius:10px;background:linear-gradient(135deg,#fffaf0,#f7f0e3)}
+.world-talk-heading{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:#6d5335;font-size:11px;font-weight:800;letter-spacing:.04em}
+.world-talk-heading small{margin-left:auto;font-size:9px;font-weight:500;color:#a08c6d}
+.world-talk-row{padding:6px 0;border-top:1px solid rgba(190,166,127,.35)}
+.world-talk-row:first-of-type{border-top:0}
+.world-talk-meta{display:flex;align-items:center;gap:7px;font-size:10px;color:#78674d}
+.world-talk-meta b{font-size:10.5px;color:#453a2c}
+.world-talk-text{padding:3px 0 0 8px;font-size:11px;line-height:1.65;color:#403629}
+.world-talk-empty{font-size:10.5px;line-height:1.7;color:#9a8a70;padding:5px 2px}
 </style>
 </head>
 <body>
@@ -794,6 +805,7 @@ function ensureWorldAIState(){
  S.aiRelations=Array.isArray(S.aiRelations)&&S.aiRelations.length===n?S.aiRelations:Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?100:ri(-10,14)));
  S.aiPacts=Array.isArray(S.aiPacts)&&S.aiPacts.length===n?S.aiPacts:Array.from({length:n},()=>Array(n).fill(false));
  S.aiLog=Array.isArray(S.aiLog)?S.aiLog:[];
+ S.worldTalk=Array.isArray(S.worldTalk)?S.worldTalk:[];
 }
 function playerLabel(){
  return String(S&&S.playerName?S.playerName:(S&&PREFS[S.player]?playerLabel():"プレイヤー"));
@@ -830,6 +842,8 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
   S.owner[b]=S.owner[a];
  }
  SEL=home;
+ S.worldTalk=[];
+ recordWorldTalk(home,null,"さあ、始めよう。まずは周囲の情勢を見極める。君の考えも聞かせてくれ。","welcome");
  const actor={...pref,name:cleanName};
  S.scenes=[{t:"新しい世界の始まり",e:"🌅",art:"misc",cap:independent?
   cleanName+"が"+pref.name+"を最初の拠点として独立勢力を立ち上げた。目標は47都道府県の統一。":
@@ -1152,9 +1166,36 @@ function logAIDiplomacy(a,b,line,kind="diplomacy"){
  S.aiLog.unshift({turn:S.turn,text:textLine,kind:kind});if(S.aiLog.length>140)S.aiLog.length=140;
  S.log.push({day:S.day,turn:S.turn,txt:esc(textLine)});return textLine;
 }
+function recordWorldTalk(from,to,textLine,kind="chat"){
+ if(!S||!Number.isInteger(from)||from<0||from>=47)return;
+ const line=String(textLine||"").trim().slice(0,260);
+ if(!line)return;
+ S.worldTalk=Array.isArray(S.worldTalk)?S.worldTalk:[];
+ if(S.worldTalk.slice(0,5).some(x=>x.from===from&&x.to===to&&x.text===line))return;
+ S.worldTalk.unshift({turn:S.turn,day:S.day,from:from,to:Number.isInteger(to)&&to>=0&&to<47?to:null,text:line,kind:kind});
+ if(S.worldTalk.length>90)S.worldTalk.length=90;
+}
+function worldTalkReply(id,kind){
+ const trait=PREFS[id].tr;
+ if(kind==="treaty")return trait==="proud"?"対等な約束なら歓迎する。こちらの自治も尊重してもらおう。":"その条件なら話を進めよう。互いに約束を守ることが前提だ。";
+ if(kind==="trade")return trait==="merchant"?"悪くない提案だ。物流と市場の条件を詰めよう。":"双方に利益があるなら、協力する価値はある。";
+ if(kind==="culture")return "歓迎しよう。互いの文化を尊重するところから始めよう。";
+ return "なるほど。その考えは覚えておこう。";
+}
+function worldTalkLine(id,kind){
+ const trait=PREFS[id].tr;
+ if(kind==="invest")return trait==="merchant"?"産業と物流を伸ばす。豊かさこそ地域を強くする。":"まず足元を整える。暮らしと産業を育てるのが先決だ。";
+ if(kind==="defense")return trait==="proud"?"我が県の境界を軽んじる者はいない。備えは万全にする。":"周囲の動きは見ている。住民が安心できる備えを整えよう。";
+ if(kind==="recruit")return trait==="aggressive"?"備えを怠るつもりはない。こちらの力を示す時に備えよう。":"地域を守る力は必要だ。無理のない範囲で体制を整える。";
+ if(kind==="treaty")return trait==="proud"?"対等な協定でなければ意味がない。互いの自治を尊重してもらおう。":"争うより協力できる道を探したい。まずは約束を交わそう。";
+ if(kind==="trade")return "市場を開けば双方に利がある。条件を整えて話を進めよう。";
+ if(kind==="culture")return "互いの文化を知ることは、長い付き合いの第一歩だ。交流を続けよう。";
+ return "この地域の将来は、我々自身で切り開く。";
+}
 function localAutonomousPhase(ev,skipIds){
  ensureWorldAIState();const cfg=difficultyConfig();
  const active=[...new Set(S.owner)].filter(id=>id!==S.player);
+ let talkCount=0;
  for(const id of active){
   if(skipIds&&skipIds.has(id))continue;
   const p=PREFS[id],tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0);
@@ -1229,6 +1270,21 @@ function localAutonomousPhase(ev,skipIds){
    rememberAIDecision(id,PREFS[other].name+"と文化・教育交流。");
    if(Math.random()<.6)ev.push({k:"worldAI",cap:p.name+"と"+PREFS[other].name+"が文化・教育交流を開始。",e:"🎓",art:"diplo",body:line});
   }
+  if(talkCount<3){
+   const other=target?target.owner:null;
+   if(action==="trade"&&other!==null){
+    recordWorldTalk(id,other,worldTalkLine(id,"trade"),"trade");
+    recordWorldTalk(other,id,worldTalkReply(other,"trade"),"trade");talkCount+=2;
+   }else if(action==="treaty"&&other!==null&&S.aiPacts[id][other]){
+    recordWorldTalk(id,other,worldTalkLine(id,"treaty"),"treaty");
+    recordWorldTalk(other,id,worldTalkReply(other,"treaty"),"treaty");talkCount+=2;
+   }else if(action==="culture"&&other!==null){
+    recordWorldTalk(id,other,worldTalkLine(id,"culture"),"culture");
+    recordWorldTalk(other,id,worldTalkReply(other,"culture"),"culture");talkCount+=2;
+   }else if(Math.random()<.32){
+    recordWorldTalk(id,null,worldTalkLine(id,action),"public");talkCount++;
+   }
+  }
  }
  for(let a=0;a<47;a++)for(let b=a+1;b<47;b++){
   const r=aiPairRelation(a,b),drift=S.aiPacts[a][b] ? .18 : (r<0 ? .12 : -.08);
@@ -1271,6 +1327,7 @@ async function externalWorldAIDecisions(ev){
  const data=JSON.parse(raw.trim()),decisions=Array.isArray(data.decisions)?data.decisions:[];
  const allowed=new Set(["invest","defense","recruit","trade","treaty","culture","policy"]);
  const seen=new Set();
+ let talkCount=0;
  for(const d of decisions){
   const id=Number(d.id);
   if(!active.includes(id)||seen.has(id)||!allowed.has(d.action))continue;
@@ -1317,6 +1374,16 @@ async function externalWorldAIDecisions(ev){
    tiles.forEach(i=>S.eco[i]=clamp(S.eco[i]+.4,10,220));
   }
   rememberAIDecision(id,reason);
+  if(talkCount<3){
+   const interpersonal=(d.action==="trade"||d.action==="culture"||(d.action==="treaty"&&target&&S.aiPacts[id][target.owner]));
+   if(interpersonal&&target){
+    recordWorldTalk(id,target.owner,quote,d.action);
+    recordWorldTalk(target.owner,id,worldTalkReply(target.owner,d.action),d.action);
+    talkCount+=2;
+   }else if(!interpersonal){
+    recordWorldTalk(id,null,quote,d.action);talkCount++;
+   }
+  }
   if(Math.random()<.24)ev.push({k:"worldAI",cap:p.name+"のAI判断："+reason,e:"🧠",art:"politics",body:p.name+"は"+S.aiPolicies[id]+"を選択。"});
  }
  return seen;
@@ -1796,6 +1863,12 @@ function renderTimeline(){
   const acts=S.actions.map((a,i)=>`<li class="act"><span class="k">${a.label}</span><span>${esc(a.text)}</span>
     <button class="x" onclick="removeAction(${i})">✕</button></li>`).join("");
   const inc=incomeNow();
+  const talkRows=(S.worldTalk||[]).slice(0,3).map(t=>{
+    const from=PREFS[t.from]?.name||"各県";
+    const to=Number.isInteger(t.to)?PREFS[t.to]?.name:"周囲の県民";
+    const kind=t.kind==="treaty"?"外交":t.kind==="trade"?"交易":t.kind==="culture"?"交流":t.kind==="welcome"?"開幕":"会話";
+    return '<div class="world-talk-row"><div class="world-talk-meta"><b>'+esc(from)+'</b><span>→ '+esc(to)+' ・ '+kind+'</span></div><div class="world-talk-text">「'+esc(t.text)+'」</div></div>';
+  }).join("");
   el.innerHTML=`
   <div class="scene"><div class="art ${sc.art}" data-e="${sc.e}"></div>
     <div class="cap"><b>${esc(sc.t)}</b>${esc(sc.cap)}</div></div>
@@ -1813,6 +1886,8 @@ function renderTimeline(){
     <span class="chip" style="padding:2px 8px">前線 ${frontsOf(S.player).length}</span>
     <span class="chip" style="padding:2px 8px">行動力 ${S.ap}/3</span>
   </div>
+  <section class="world-talk-panel"><div class="world-talk-heading"><span>💬 県同士の会話</span><small>世界の声</small></div>
+    ${talkRows||'<div class="world-talk-empty">各県が情勢を見ながら言葉を交わしている。</div>'}</section>
   <div style="font-size:10.5px;color:#8d7c62;letter-spacing:.08em;margin:2px 0 4px">このターンの行動</div>
   ${acts?`<ul class="act-list">${acts}</ul>`:`<div class="logitem" style="border:none;padding:0 0 6px">まだ行動がない。下の欄に自由な文章で指示を書け。</div>`}
   <div style="font-size:10.5px;color:#8d7c62;letter-spacing:.08em;margin:8px 0 2px">直近の記録</div>
@@ -2114,6 +2189,7 @@ function renderWorldStatus(){
  const cfg=difficultyConfig(),leaders=blocs().sort((a,b)=>b.power-a.power);
  const pacts=S.aiPacts.reduce((n,row,i)=>n+row.reduce((m,v,j)=>m+(j>i&&v?1:0),0),0);
  const recent=(S.aiLog||[]).slice(0,12);
+ const talks=(S.worldTalk||[]).slice(0,8).map(t=>'<div class="world-event"><b>'+esc(PREFS[t.from]?.name||"各県")+'</b>'+(Number.isInteger(t.to)?' → '+esc(PREFS[t.to]?.name):" → 周囲へ")+'：「'+esc(t.text)+'」</div>').join("")||'<span class="dim">会話はまだありません。</span>';
  const rows=leaders.map(b=>{const id=b.owner,mem=(S.aiMemory[id]||[])[0];return '<div class="world-agent-row" title="'+esc(S.aiGoals[id]||"")+'"><b>'+PREFS[id].name+'</b><span>'+TR_NAME[PREFS[id].tr]+'</span><span>'+esc(S.aiPolicies[id]||"方針を検討中")+(mem?'<small style="display:block;color:#8c7b60">'+esc(mem.text)+'</small>':"")+'</span><span>'+b.tiles.length+'県</span></div>';}).join("");
  const events=recent.map(x=>'<div class="world-event">第'+x.turn+'ターン　'+esc(x.text)+'</div>').join("")||"<span class='dim'>世界の動きはまだありません。</span>";
  $("world-status-body").innerHTML=
@@ -2130,7 +2206,7 @@ function renderWorldStatus(){
   '<div class="hint">'+cfg.label+'：AIの判断・資金成長・外交成立率・軍事行動と、プレイヤー側の資金・戦力補正を調整します。</div></div>'+
   '<div class="world-status-columns"><section class="world-status-card"><h3>各国AIの現在の方針</h3>'+
   '<div class="world-agent-row" style="font-weight:700;background:#f6efdf"><span>勢力</span><span>性格</span><span>現在の政策</span><span>県数</span></div>'+rows+
-  '</section><section class="world-status-card"><h3>世界で起きた判断・外交・事件</h3>'+events+'</section></div>'+
+  '</section><section class="world-status-card"><h3>世界で起きた判断・外交・事件</h3>'+events+'<h3 style="margin-top:14px">💬 県同士の会話</h3>'+talks+'</section></div>'+
   '<p class="dim" style="font-size:10.5px;line-height:1.7;margin-top:10px">これは本編と別のコピー世界ではありません。表示中の同じ47県・同じ外交関係・同じ経済・同じ歴史を、全AIが毎ターン判断して動かしています。</p>';
 }
 
