@@ -2535,7 +2535,7 @@ async function testWorkersAI(){
   if(out)out.textContent='接続中…';
   try{
     const res=await fetchAIWithTimeout(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},15000);
+      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},28000);
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
       const message=payload?.error?.message||'';
@@ -2544,7 +2544,14 @@ async function testWorkersAI(){
     }
     const raw=payload?.choices?.[0]?.message?.content||'';let value=raw;try{value=JSON.parse(raw).text||raw;}catch(e){}
     if(out)out.textContent='接続成功：'+String(value).slice(0,160);
-  }catch(err){if(out)out.textContent='接続失敗：'+String(err.message||err)+'（WorkerのAI Binding「AI」と公開URLを確認）';}
+  }catch(err){
+    const message=String(err&&err.message||err||"unknown error");
+    if(out){
+      out.textContent=message.includes("AbortError")||message.includes("aborted")
+        ?"接続テストが時間切れになりました。Workerからの応答が28秒以内に届いていません。WorkerのDeploy状況とAI実行ログを確認してください。"
+        :"接続失敗："+message;
+    }
+  }
 }
 function saveSettings(){
   const enabled=$("s-enabled").checked;
