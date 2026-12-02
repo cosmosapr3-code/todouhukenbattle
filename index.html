@@ -380,6 +380,10 @@ svg#map{max-height:100%;overflow:visible}
 .chat-identity .sub{white-space:normal}
 .chat-picker-sheet{width:min(900px,95vw)}
 .chat-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.chat-country-group{grid-column:1/-1;padding:9px;border:1px solid #e1d3ba;border-radius:9px;background:#f8f1e3}
+.chat-country-group h3{font-size:12px;color:#6f5434;margin:0 0 7px}
+.chat-country-factions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+@media(max-width:600px){.chat-country-factions{grid-template-columns:1fr}}
 .chat-pref-btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px;border:1px solid var(--line);border-radius:8px;background:#fffaf0;text-align:left;min-height:82px}
 .chat-pref-btn:hover,.chat-pref-btn.chosen{border-color:var(--brown);background:#f4ead5}
 .chat-pref-btn b{font-size:12px}
@@ -3446,57 +3450,105 @@ function renderChat(){
 
 
 /* ---------- 海外編の各国チャット ---------- */
-function overseasChatKey(id){return "overseas_"+String(id);}
-function ensureOverseasChat(id){
- S.chat=S.chat||{};const key=overseasChatKey(id);
- S.chat[key]=Array.isArray(S.chat[key])?S.chat[key]:[];
+function overseasChatKey(id,factionId){return "overseas_"+String(id)+"_"+String(factionId||"central");}
+function ensureOverseasChat(id,factionId="central"){
+ S.chat=S.chat||{};const key=overseasChatKey(id,factionId);
+ if(!Array.isArray(S.chat[key])){
+  const legacy=S.chat["overseas_"+String(id)];
+  S.chat[key]=factionId==="central"&&Array.isArray(legacy)?legacy:[];
+ }
  return S.chat[key];
 }
-function startOverseasChat(id){
- const country=overseasCountry(id);if(!country)return;
- S.overseas.selected=country.id;const history=ensureOverseasChat(country.id);
- if(!history.length)history.push({who:"them",day:S.day,text:"こんにちは。"+overseasDisplayName(country)+"の代表です。国内では複数勢力の対立が続き、周辺国との緊張も高まっています。"+country.profile+" 今日はどんなお話でしょうか？"});
+function startOverseasChat(id,factionId="central"){
+ ensureOverseasState();
+ const country=S.overseas.countries.find(c=>c.id===String(id));if(!country)return;
+ const faction=country.fragments.find(f=>f.id===country.id+"-"+String(factionId||"central"));if(!faction)return;
+ S.overseas.selected=country.id;S.overseas.selectedFaction=String(factionId||"central");
+ const history=ensureOverseasChat(country.id,S.overseas.selectedFaction),display=overseasFactionDisplayName(country,faction);
+ if(!history.length)history.push({who:"them",day:S.day,text:country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")
+  ?"ここは通常のドイツ政府ではない。ナチス・ドイツの政権中枢だ。用件を簡潔に述べよ。我々の方針を変えるかどうかは、こちらが判断する。"
+  :"こんにちは。"+display+"の代表です。"+overseasFactionProfile(country,faction)+" 今日はどんな話をしましょうか？"});
  closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
 }
 function renderOverseasChatHead(){
- const country=overseasCountry(S.overseas.selected),el=$("chat-head");
+ ensureOverseasState();
+ const country=S.overseas.countries.find(c=>c.id===S.overseas.selected),el=$("chat-head");
  if(!country){el.innerHTML='<div class="dim">地図から話し相手の国を選んでください。</div>';return;}
+ const faction=country.fragments.find(f=>f.id===country.id+"-"+S.overseas.selectedFaction)||country.fragments[0];
+ const title=overseasFactionDisplayName(country,faction),status=faction.alliedWithPlayer?"プレイヤーと同盟締結済":"勢力関係 "+Math.round(faction.relationship)+" ／ 占有率 "+Math.round(faction.control)+"%";
  el.innerHTML='<div class="sw" style="background:#66869a">'+country.flag+'</div>'+
-  '<div class="chat-identity"><div class="nm">'+esc(overseasDisplayName(country))+'</div><div class="sub">'+(country.partner?"協力協定締結 ／ 内戦継続":"国内3勢力・内戦継続 ／ 関係 "+Math.round(country.relation))+'</div></div>'+
-  '<button class="btn sm chat-pick" onclick="openChatPicker()">国を選ぶ</button>';
+  '<div class="chat-identity"><div class="nm">'+esc(title)+'</div><div class="sub">'+esc(status)+' ／ 国内3勢力</div></div>'+
+  '<button class="btn sm chat-pick" onclick="openOverseasChatPicker()">勢力を選ぶ</button>'+
+  (faction.alliedWithPlayer?'<button class="btn sm" onclick="openAllianceGroups()">グループ登録</button>':'<button class="btn sm" onclick="proposeOverseasFactionAlliance()">同盟を提案</button>');
 }
 function renderOverseasChat(){
- const el=$("chat-body"),country=overseasCountry(S.overseas.selected);
- if(!country){el.innerHTML='<div class="dim">地図から国を選んでください。</div>';return;}
- const history=ensureOverseasChat(country.id),displayName=overseasDisplayName(country);
+ ensureOverseasState();
+ const el=$("chat-body"),country=S.overseas.countries.find(c=>c.id===S.overseas.selected);
+ if(!country){el.innerHTML='<div class="dim">地図から話し相手の国を選んでください。</div>';return;}
+ const faction=country.fragments.find(f=>f.id===country.id+"-"+S.overseas.selectedFaction)||country.fragments[0];
+ const factionId=faction.id.split("-").pop(),history=ensureOverseasChat(country.id,factionId),displayName=overseasFactionDisplayName(country,faction);
  el.innerHTML=history.map(m=>{
   if(m.who==="error")return '<div class="msg chat-error"><div class="who">AI返答エラー</div><div>'+esc(m.text)+'</div>'+
-   '<button class="btn sm" '+(m.retrying?"disabled":"")+' onclick="retryFailedOverseasChat(\''+country.id+'\',\''+esc(m.id)+'\')">'+(m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
+   '<button class="btn sm" '+(m.retrying?"disabled":"")+' onclick="retryFailedOverseasChat(\''+country.id+'\',\''+factionId+'\',\''+esc(m.id)+'\')">'+(m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
   return '<div class="msg '+(m.who==="me"?"me":"")+'"><div class="who">'+(m.who==="me"?esc(playerLabel()):esc(displayName))+'</div>'+esc(m.text)+'</div>';
  }).join("")+'<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— '+dateStr(S.day)+' ／ '+(aiOn()?"外部AI接続":"内蔵AI")+' —</div>';
  el.scrollTop=el.scrollHeight;
 }
+function proposeOverseasFactionAlliance(){
+ ensureOverseasState();
+ const country=S.overseas.countries.find(c=>c.id===S.overseas.selected);
+ const faction=country?.fragments?.find(f=>f.id===country.id+"-"+S.overseas.selectedFaction);
+ if(!country||!faction)return;
+ const history=ensureOverseasChat(country.id,S.overseas.selectedFaction);
+ if(faction.alliedWithPlayer){
+  history.push({who:"them",day:S.day,text:"すでに同盟関係にある。グループ管理から登録できる。"});
+  renderOverseasChat();renderOverseasChatHead();save();return;
+ }
+ faction.relationship=clamp(faction.relationship+18,-100,100);
+ const threshold=country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")?82:62;
+ if(faction.relationship>=threshold){
+  faction.alliedWithPlayer=true;
+  history.push({who:"them",day:S.day,text:"同盟提案を受け入れる。今後は独立した立場を保ちながら、あなたの陣営と協力する。グループ管理からこの勢力を登録できる。"});
+  S.overseas.log.unshift({turn:S.overseas.turn,text:overseasFactionDisplayName(country,faction)+"がプレイヤーとの同盟に参加。"});
+  toast(overseasFactionLabel(country,faction)+"と同盟を結びました。");
+ }else{
+  history.push({who:"them",day:S.day,text:"提案は受け取った。ただ、現時点では信頼関係が足りない。もう少し話し合い、条件を確かめてから判断したい。"});
+  toast("まだ同盟には至りません。会話を重ねてから再提案してください。");
+ }
+ save();renderOverseasChatHead();renderOverseasChat();
+}
 function openOverseasChatPicker(){
+ ensureOverseasState();
  const grid=$("chat-picker-grid"),title=$("m-chat-picker").querySelector("h2"),lead=$("m-chat-picker").querySelector(".lead");
- if(title)title.textContent="会話する国を選択";
- if(lead)lead.textContent="18か国の代表と会話できます。各国は3勢力に分裂し、国内紛争と国際戦争が続いています。";
+ if(title)title.textContent="会話する国・勢力を選択";
+ if(lead)lead.textContent="各国の3勢力は別々の代表者です。勢力ごとに会話履歴と同盟関係を管理します。";
  grid.innerHTML=S.overseas.countries.map(country=>
-  '<button class="chat-pref-btn '+(S.overseas.selected===country.id?"chosen":"")+'" onclick="startOverseasChat(\''+country.id+'\')">'+
-  '<b>'+country.flag+" "+esc(overseasDisplayName(country))+'</b><span>'+(country.partner?"協力協定締結・内戦継続":"国内3勢力・内戦継続")+
-  '</span><small>'+esc(country.profile)+'</small><em>会話を始める →</em></button>'
+  '<section class="chat-country-group"><h3>'+country.flag+" "+esc(overseasDisplayName(country))+'</h3><div class="chat-country-factions">'+
+  country.fragments.map(f=>{
+   const factionId=f.id.split("-").pop(),picked=S.overseas.selected===country.id&&S.overseas.selectedFaction===factionId;
+   return '<button class="chat-pref-btn '+(picked?"chosen":"")+'" onclick="startOverseasChat(\''+country.id+'\',\''+factionId+'\')">'+
+    '<b>'+esc(overseasFactionLabel(country,f))+'</b><span>勢力 '+Math.round(f.control)+'% ／ '+(f.alliedWithPlayer?"同盟締結済":"未同盟")+'</span>'+
+    '<small>'+esc(overseasFactionProfile(country,f))+'</small><em>この勢力と会話 →</em></button>';
+  }).join("")+'</div></section>'
  ).join("");
  openModal("m-chat-picker");
 }
-async function overseasAIReply(country,history){
- if(!aiOn())return localOverseasReply(country,history[history.length-1]?.text||"");
- const cfg=aiCfg(),messages=[{
-  role:"system",
-  content:"あなたは"+overseasDisplayName(country)+"の代表者です。日本側の代表と自然な日本語で会話してください。外交・経済・文化・国内分裂の状況について話します。軍事作戦や現実の攻撃手順は扱いません。ナチス独裁体制など差別や侵略を伴う歴史体制は肯定・賛美せず、危機として扱います。返答は2〜5文程度です。国の特徴："+country.profile+" 現在の関係："+Math.round(country.relation)+"、影響力："+Math.round(country.influence)+"、国内勢力数："+(country.fragments||[]).length+"、国内安定度："+Math.round(country.stability)+"、歴史体制："+(country.historicalForm?overseasDisplayName(country):"現代体制")+"、協定："+(country.partner?"締結済":"未締結")
- }];
+
+async function overseasAIReply(country,faction,history){
+ const lastText=history[history.length-1]?.text||"";
+ if(!aiOn())return localOverseasReply(country,faction,lastText);
+ const isNazi=country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central");
+ const persona=isNazi
+  ?"あなたは通常のドイツ政府とは別の、架空シミュレーション内のナチス・ドイツ独裁政権の代表者。現代ドイツの協調的な口調や普通のドイツ政府の説明をしてはいけない。硬く、威圧的で、短く断定する話し方をする。相手に要求を突きつけ、譲歩を簡単に見せない。ただしナチスを称賛せず、差別・迫害・民族憎悪を正当化せず、現実の攻撃や軍事作戦の手順は説明しない。"
+  :country.historicalForm==="nazi-germany"
+   ?"あなたはナチス独裁体制に対抗する自治・地域勢力の代表者。慎重で警戒心が強く、通常のドイツ政府とは異なる立場を明確にする。"
+   :"あなたは"+overseasFactionDisplayName(country,faction)+"の独立した代表者。"+(faction.id.endsWith("-central")?"政府として責任感のある口調":faction.id.endsWith("-autonomy")?"自治と住民の意思を重視する、率直で慎重な口調":"地域の利害を最優先し、少し強気で現実的な口調")+"で、他の勢力とは異なる考えを持つ。";
+ const cfg=aiCfg(),messages=[{role:"system",content:persona+
+  " 日本側の代表者と自然で人間味のある日本語で会話する。型通りの堅い定型文ばかりにせず、相手の言葉を受けて具体的に返答する。外交・経済・文化・勢力争いについて話す。ゲーム内の抽象的な情勢説明にとどめ、現実に使える攻撃方法や軍事作戦の手順には触れない。ナチス独裁体制は危機として扱い、差別や侵略を肯定しない。返答は2〜5文。国："+overseasDisplayName(country)+"、勢力："+overseasFactionLabel(country,faction)+"、勢力プロフィール："+overseasFactionProfile(country,faction)+"。勢力関係："+Math.round(faction.relationship)+"、国内占有率："+Math.round(faction.control)+"%、勢力強度："+Math.round(faction.strength)+"、プレイヤーとの同盟："+(faction.alliedWithPlayer?"締結済み":"未締結")+"。国全体の関係："+Math.round(country.relation)+"、国力："+Math.round(country.military)+"、安定度："+Math.round(country.stability)+"。"}];
  messages.push(...history.slice(-10).filter(m=>m.who==="me"||m.who==="them").map(m=>({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,1400)})));
  const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
   method:"POST",headers:aiRequestHeaders(cfg),
-  body:JSON.stringify({model:cfg.model,temperature:.65,max_tokens:420,messages:messages})
+  body:JSON.stringify({model:cfg.model,temperature:.78,max_tokens:460,messages:messages})
  },20000);
  let payload={};try{payload=await response.json();}catch(e){throw new Error("AIからJSON応答を受け取れませんでした。");}
  if(!response.ok)throw new Error("HTTP "+response.status+" "+String(payload?.error?.message||"AI接続エラー"));
@@ -3504,23 +3556,38 @@ async function overseasAIReply(country,history){
  if(!answer)throw new Error("AIの返答が空でした。");
  return answer.slice(0,1800);
 }
-function localOverseasReply(country,text){
- if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "こんにちは。お話しできてうれしいです。"+country.name+"としても、日本との関係を大切にしたいと思っています。今日はどんなことを相談しましょうか？";
- if(/同盟|協定|協力|手を組|連携/.test(text))return country.relation>=52&&country.influence>=18?"前向きに考えています。具体的な協力内容と、お互いに得られるものを確認してから正式に合意しましょう。":"提案ありがとうございます。興味はありますが、もう少し交流を重ねて、お互いの考えを知ってから決めたいです。";
- if(/交易|貿易|取引/.test(text))return "交易の話ですね。お互いに利益がある形なら歓迎します。どの分野から始めるのがよいか、一緒に考えましょう。";
- if(/文化|教育|交流/.test(text))return "文化や教育の交流は、とても良いきっかけになると思います。学生や地域の人たちが互いを知る機会を増やしていきたいですね。";
- if(/投資|援助|支援/.test(text))return "支援を検討してくださるのですね。ありがとうございます。必要な分野と、長く続けられる仕組みを相談したいです。";
- return "なるほど、そういう考えなのですね。"+country.name+"にも事情や希望がありますが、まずはあなたの考えをもう少し聞かせてもらえますか？";
+function localOverseasReply(country,faction,text){
+ if(country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")){
+  if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "ここは通常のドイツ政府ではない。ナチス・ドイツの政権中枢だ。用件を簡潔に述べよ。我々の方針を変えるかどうかは、こちらが判断する。";
+  if(/同盟|協定|協力|手を組|連携/.test(text))return "同盟の提案か。条件と見返りを示せ。こちらに利がない約束を受け入れるつもりはない。";
+  if(/戦争|攻め|侵攻|拡大|領土/.test(text))return "我々は周辺情勢を注視し、勢力圏を広げる方針を崩していない。周辺国も警戒を強めている。";
+  return "回りくどい説明は不要だ。要求と条件を明確に示せ。こちらも独自の判断で動く。";
+ }
+ if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "こんにちは。"+overseasFactionDisplayName(country,faction)+"の代表です。"+overseasFactionProfile(country,faction)+" 今日は何を話しましょうか？";
+ if(/同盟|協定|協力|手を組|連携/.test(text))return faction.relationship>=48?"協力には前向きです。具体的な条件を話し合いましょう。":"提案は受け取りました。ただ、今はまだ信頼関係が足りません。もう少し話を聞かせてください。";
+ if(/戦争|争い|攻め|拡大|領土/.test(text))return "こちらの勢力も主導権を譲るつもりはありません。国内外で情勢が動いているので、次の展開を慎重に見ています。";
+ if(/交易|貿易|取引/.test(text))return "交易の話ですね。こちらの地域にも利益がある条件なら、具体的に検討したいです。";
+ if(/文化|教育|交流/.test(text))return "文化や教育の交流は歓迎します。ただし、地域の自治と独自性は尊重してもらいたいです。";
+ if(/投資|援助|支援/.test(text))return "支援の提案はありがたいです。必要な分野と、双方に無理のない仕組みを相談しましょう。";
+ return "その話は理解しました。ただ、"+overseasFactionLabel(country,faction)+"には独自の事情があります。こちらの立場も踏まえて、もう少し話し合いたいです。";
 }
+
 function sendOverseasChat(){
  const input=$("chat-input"),text=input.value.trim();if(!text||S.over)return;
- const country=overseasCountry(S.overseas.selected);if(!country){toast("地図から会話相手の国を選んでください。");return;}
- const history=ensureOverseasChat(country.id),user={who:"me",id:"overseas_user_"+Date.now().toString(36),text:text,day:S.day};
+ ensureOverseasState();
+ const country=S.overseas.countries.find(c=>c.id===S.overseas.selected);if(!country){toast("地図から会話相手の国を選んでください。");return;}
+ const faction=country.fragments.find(f=>f.id===country.id+"-"+S.overseas.selectedFaction)||country.fragments[0];
+ const factionId=faction.id.split("-").pop(),history=ensureOverseasChat(country.id,factionId);
+ const user={who:"me",id:"overseas_user_"+Date.now().toString(36),text:text,day:S.day};
  history.push(user);input.value="";renderOverseasChat();
- const body=$("chat-body"),typing=document.createElement("div");typing.className="typing";typing.textContent="相手国の代表が返答を考えています…";body.appendChild(typing);
- Promise.resolve(overseasAIReply(country,history)).then(answer=>{
+ const body=$("chat-body"),typing=document.createElement("div");typing.className="typing";typing.textContent="選択した勢力の代表が返答を考えています…";body.appendChild(typing);
+ Promise.resolve(overseasAIReply(country,faction,history)).then(answer=>{
   history.push({who:"them",text:answer,day:S.day});
-  if(/協力|交流|合意|前向き/.test(answer)){country.relation=clamp(country.relation+2,-100,100);country.influence=clamp(country.influence+1,0,100);}
+  const liveCountry=S.overseas?.countries?.find(c=>c.id===country.id),liveFaction=liveCountry?.fragments?.find(f=>f.id===faction.id);
+  if(/協力|交流|合意|前向き/.test(answer)&&liveCountry&&liveFaction){
+   liveCountry.relation=clamp(liveCountry.relation+1,-100,100);liveFaction.relationship=clamp(liveFaction.relationship+3,-100,100);
+   liveCountry.influence=clamp(liveCountry.influence+1,0,100);
+  }
   save();renderOverseasChatHead();renderOverseasChat();
  }).catch(error=>{
   history.push({who:"error",id:"overseas_error_"+Date.now().toString(36),retryForId:user.id,
@@ -3528,22 +3595,26 @@ function sendOverseasChat(){
   save();renderOverseasChat();
  }).finally(()=>typing.remove());
 }
-async function retryFailedOverseasChat(countryId,errorId){
- const country=overseasCountry(countryId);if(!country)return;
- const history=ensureOverseasChat(country.id),index=history.findIndex(m=>m.who==="error"&&m.id===errorId);
+
+async function retryFailedOverseasChat(countryId,factionId,errorId){
+ ensureOverseasState();
+ const country=S.overseas.countries.find(c=>c.id===String(countryId));if(!country)return;
+ const faction=country.fragments.find(f=>f.id===country.id+"-"+String(factionId))||country.fragments[0];
+ const history=ensureOverseasChat(country.id,String(factionId)),index=history.findIndex(m=>m.who==="error"&&m.id===errorId);
  if(index<0)return;
  const errorEntry=history[index],user=history.find(m=>m.who==="me"&&m.id===errorEntry.retryForId);
  if(!user){toast("元の発言が見つかりません。");return;}
  if(errorEntry.retrying)return;
  errorEntry.retrying=true;renderOverseasChat();
  try{
-  const answer=await overseasAIReply(country,history.slice(0,index).concat([user]));
+  const answer=await overseasAIReply(country,faction,history.slice(0,index).concat([user]));
   history[index]={who:"them",text:answer,day:S.day};save();renderOverseasChatHead();renderOverseasChat();
  }catch(error){
   errorEntry.retrying=false;errorEntry.text="再試行に失敗しました。もう一度試せます。\n原因："+String(error?.message||error).slice(0,200);
   save();renderOverseasChat();
  }
 }
+
 function openOverseasStats(){
  ensureOverseasState();const partners=overseasPartners().length;
  $("stats-body").innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px"><b>協力国 '+partners+'/'+OVERSEAS_GOAL+'</b><b>国際予算 '+S.overseas.funds+'億</b></div>'+
