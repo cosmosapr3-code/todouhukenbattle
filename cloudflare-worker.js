@@ -316,7 +316,7 @@ async function handleChatCompletion(request, env, origin) {
   try {
     rawBody = await request.text();
 
-    if (rawBody.length > MAX_BODY_BYTES) {
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
       return errorResponse("リクエストが大きすぎます。", 413, origin);
     }
 
