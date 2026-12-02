@@ -987,12 +987,11 @@ function resolveAction(text){
 function addAction(){
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
-  if(S.ap<=0){ toast("行動力を使い切った。ターンを終了せよ。"); return; }
-  const places=findPlaces(txt), intents=detectIntents(txt);
-  const lab=labelOf(intents[0]||"invite",places);
+  if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
+  const places=findPlaces(txt),intents=detectIntents(txt),lab="AIに指示："+labelOf(intents[0]||"invite",places);
   S.actions.push({text:txt,label:lab});
-  S.ap--; inp.value="";
-  toast("行動を予約した（残り行動力 "+S.ap+"）");
+  S.ap--;inp.value="";
+  toast("AI参謀に指示を渡しました。ターン進行時に解釈・実行します。");
   renderAll(); save();
 }
 function labelOf(k,places){
@@ -1003,76 +1002,181 @@ function labelOf(k,places){
 }
 function removeAction(i){ S.actions.splice(i,1); S.ap=Math.min(3,S.ap+1); renderAll(); save(); }
 
-function endTurn(){
-  if(S.over) return;
-  const ev=[];
-  // 1) プレイヤー行動の解決
-  S.actions.forEach(a=>{
-    const r=resolveAction(a.text);
-    if(r.msg) ev.push({type:"pl",cap:r.msg});
-    r.ev.forEach(e=>ev.push(e));
-  });
-  S.actions=[];
-  // 2) 経済・兵力
-  const inc=incomeNow();
-  S.funds+=inc;
-  S.troops=Math.max(0,S.troops+Math.round(1.2+playerTiles().length*0.15));
+let WORLD_TIMER=null,WORLD_RUNNING=false,WORLD_TICK_BUSY=false;
+const WORLD_TICK_MS=18000;
+function updateWorldClockUI(){
+ const b=$("world-clock-btn");if(!b)return;
+ b.textContent=WORLD_RUNNING?"Ⅱ 世界時間・稼働中":"▶ 世界時間・停止中";
+ b.classList.toggle("running",WORLD_RUNNING);b.classList.toggle("paused",!WORLD_RUNNING);
+ b.title=WORLD_RUNNING?"クリックで自動進行を一時停止":"クリックで自動進行を再開";
+}
+function startWorldClock(){
+ if(WORLD_TIMER)clearInterval(WORLD_TIMER);WORLD_RUNNING=true;
+ WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
+ updateWorldClockUI();
+}
+function toggleWorldClock(){
+ WORLD_RUNNING=!WORLD_RUNNING;if(WORLD_RUNNING&&!WORLD_TIMER)startWorldClock();
+ updateWorldClockUI();toast(WORLD_RUNNING?"世界時間を再開しました":"世界時間を一時停止しました");
+}
+async function endTurn(autoTick=false){
+ if(!S||S.over||WORLD_TICK_BUSY)return;WORLD_TICK_BUSY=true;
+ const btn=$("btn-end");if(btn)btn.disabled=true;
+ try{
+  ensureWorldAIState();const ev=[],pending=S.actions.slice();S.actions=[];
+  for(const action of pending){
+   const plan=await planPlayerDirective(action.text),result=executePlannedDirective(plan,action.text);
+   if(result.msg)ev.push({type:"player",cap:result.msg});(result.ev||[]).forEach(e=>ev.push(e));
+   S.aiLog.unshift({turn:S.turn,text:PREFS[S.player].name+"への指示を"+plan.source+"が解釈："+plan.reason});
+  }
+  const inc=incomeNow();S.funds+=inc;S.troops=Math.max(0,S.troops+Math.round(1.2+playerTiles().length*.15));
   S.morale=clamp(S.morale+(S.morale<45?2:-1),0,100);
-  // 3) AIの行動
   const ai=aiPhase(ev);
-  // 4) 関係の自然変化
-  S.rel=S.rel.map((r,i)=>i===S.player?r:clamp(r+(r<0?1:-0.5),-100,100));
-  // 5) 日付とターン
-  S.turn++; S.day+=3; S.ap=3; S.defBoost=0;
-  // 6) 新聞・場面・記録
-  pushNews(buildNews(ev,ai));
-  buildScenes(ev,ai);
-  // 7) 勝敗
-  checkOver();
-  // 8) 外交の新着（AIから話しかけてくる）
-  maybeIncomingChat(ai);
-  renderAll(); save();
+  S.rel=S.rel.map((r,i)=>i===S.player?r:clamp(r+(r<0?1:-.5),-100,100));
+  S.turn++;S.day+=3;S.ap=3;S.defBoost=0;
+  pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();maybeIncomingChat(ai);
+  renderAll();save();
+ }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
+ finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
 
 /* ---- AI勢力の行動 ---- */
+function aiPairRelation(a,b){
+ ensureWorldAIState();return Number(S.aiRelations[a]?.[b]??0);
+}
+function setAIPairRelation(a,b,value){
+ if(a===b)return;const v=clamp(value,-100,100);S.aiRelations[a][b]=v;S.aiRelations[b][a]=v;
+}
+function neighboringAIBlocs(id){
+ const result={};
+ S.owner.forEach((owner,tile)=>{
+  if(owner!==id)return;
+  NB[tile].forEach(n=>{
+   const other=S.owner[n];if(other===id)return;
+   if(!result[other])result[other]={owner:other,border:0,tiles:[]};
+   result[other].border++;result[other].tiles.push(n);
+  });
+ });
+ return Object.values(result);
+}
+function rememberAIDecision(id,text){
+ S.aiMemory[id]=S.aiMemory[id]||[];S.aiMemory[id].unshift({turn:S.turn,text:text});
+ if(S.aiMemory[id].length>14)S.aiMemory[id].length=14;
+}
+function logAIDiplomacy(a,b,line,kind="diplomacy"){
+ const textLine=PREFS[a].name+"「"+line+"」"+PREFS[b].name+"と協議。";
+ S.aiLog.unshift({turn:S.turn,text:textLine,kind:kind});if(S.aiLog.length>140)S.aiLog.length=140;
+ S.log.push({day:S.day,turn:S.turn,txt:esc(textLine)});return textLine;
+}
+function aiAutonomousPhase(ev){
+ ensureWorldAIState();const cfg=difficultyConfig();
+ const active=[...new Set(S.owner)].filter(id=>id!==S.player);
+ for(const id of active){
+  const p=PREFS[id],tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0);
+  if(!tiles.length)continue;
+  const borders=neighboringAIBlocs(id);
+  const avgEco=tiles.reduce((v,i)=>v+S.eco[i],0)/tiles.length;
+  const avgMil=tiles.reduce((v,i)=>v+S.mil[i],0)/tiles.length;
+  S.aiTreasury[id]=clamp(S.aiTreasury[id]+Math.max(1,Math.round(avgEco*tiles.length*.018*cfg.aiEconomy)),0,5000);
+  const target=borders.slice().sort((a,b)=>(b.border*1.1+aiPairRelation(id,b.owner)*.08)-(a.border*1.1+aiPairRelation(id,a.owner)*.08))[0]||null;
+  const weakest=tiles.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
+  const frontier=tiles.filter(i=>NB[i].some(n=>S.owner[n]!==id));
+  const threatened=frontier.length>0,trait=p.tr;
+  const weights={
+   aggressive:{recruit:4.2,defense:2.4,invest:1.5,treaty:1.1,trade:1.2,culture:1},
+   cautious:{recruit:1.8,defense:4.5,invest:3.5,treaty:2.8,trade:1.8,culture:1.2},
+   merchant:{recruit:1.1,defense:1.4,invest:3.8,treaty:2.1,trade:4.8,culture:2},
+   proud:{recruit:1.8,defense:2.2,invest:2.1,treaty:3.2,trade:1.4,culture:4.2},
+   stoic:{recruit:1.6,defense:2.6,invest:4.2,treaty:1.8,trade:2,culture:1.6},
+   opportunist:{recruit:2.5,defense:1.8,invest:2,treaty:3.7,trade:3,culture:1.1},
+   loyal:{recruit:1.3,defense:2.2,invest:2.7,treaty:4.5,trade:2,culture:3.2},
+   crafty:{recruit:1.2,defense:2,invest:2.2,treaty:4.4,trade:3.2,culture:2.6}
+  };
+  const w=weights[trait]||weights.stoic,noise=cfg.decisionNoise;
+  const choices=[
+   {kind:"invest",score:w.invest+(220-avgEco)*.012+(S.aiTreasury[id]>25?1:0)},
+   {kind:"defense",score:w.defense+(threatened?2.8:0)+(avgMil<50?1.2:0)},
+   {kind:"recruit",score:w.recruit+(avgMil<55?1.7:0)+(trait==="aggressive"?1.5:0)},
+   {kind:"treaty",score:target?w.treaty+Math.max(-4,aiPairRelation(id,target.owner)*.045)+(borders.length>2?1:0):0},
+   {kind:"trade",score:target?w.trade+(S.aiTreasury[id]>15?1:0):0},
+   {kind:"culture",score:target?w.culture+(S.aiTrust[id]<65?1:0):0}
+  ];
+  choices.forEach(c=>c.score+=(Math.random()-.5)*noise);choices.sort((a,b)=>b.score-a.score);
+  const action=choices[0].kind;
+  S.aiPolicies[id]=({invest:"産業・インフラ投資",defense:"国境防衛の強化",recruit:"兵力の増強",treaty:"外交協定の交渉",trade:"交易・物流の拡大",culture:"文化・教育交流"})[action];
+  if(action==="invest"){
+   const spend=Math.min(S.aiTreasury[id],ri(4,12));S.aiTreasury[id]-=spend;
+   const gain=Math.max(1,Math.round((2+spend*.16)*cfg.aiEconomy));
+   S.eco[weakest]=clamp(S.eco[weakest]+gain,10,220);S.aiTrust[id]=clamp(S.aiTrust[id]+.5,0,100);
+   rememberAIDecision(id,PREFS[weakest].name+"へ投資。地域経済を優先。");
+   if(Math.random()<.16)ev.push({k:"worldAI",cap:p.name+"が"+PREFS[weakest].name+"の産業・交通基盤に投資。",e:"📈",art:"econ",body:p.name+"のAIは長期的な経済成長を優先。国庫から"+spend+"億を投じた。"});
+  }else if(action==="defense"){
+   const region=frontier.length?pick(frontier):pick(tiles);
+   S.mil[region]=clamp(S.mil[region]+Math.max(1,Math.round(2*cfg.aiMilitary)),15,120);
+   S.aiTrust[id]=clamp(S.aiTrust[id]+.3,0,100);rememberAIDecision(id,PREFS[region].name+"の防衛体制を強化。");
+   if(Math.random()<.22)ev.push({k:"worldAI",cap:p.name+"が"+PREFS[region].name+"の防衛体制を強化。",e:"🛡",art:"war",body:"周辺勢力の動きを受け、国境警備と住民保護を優先した。"});
+  }else if(action==="recruit"){
+   const region=frontier.length?pick(frontier):pick(tiles),amount=Math.max(1,Math.round(2.2*cfg.aiMilitary));
+   S.mil[region]=clamp(S.mil[region]+amount,15,120);S.aiTreasury[id]=Math.max(0,S.aiTreasury[id]-3);
+   rememberAIDecision(id,PREFS[region].name+"に兵力を配備。");
+  }else if(action==="trade"&&target){
+   const other=target.owner,amount=Math.max(1,Math.round(1.3*cfg.aiEconomy));
+   const neighborTile=target.tiles.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
+   S.eco[weakest]=clamp(S.eco[weakest]+amount,10,220);S.eco[neighborTile]=clamp(S.eco[neighborTile]+amount,10,220);
+   setAIPairRelation(id,other,aiPairRelation(id,other)+ri(2,5));
+   const dialogue=trait==="merchant"?"物流と市場を開き、双方の産業を伸ばしたい。":"互いの地域資源を活かせる交易協定を提案する。";
+   const line=logAIDiplomacy(id,other,dialogue,"trade");
+   S.aiTreasury[id]=Math.max(0,S.aiTreasury[id]-2);rememberAIDecision(id,PREFS[other].name+"と交易。関係値を改善。");
+   if(Math.random()<.7)ev.push({k:"worldAI",cap:line,e:"💱",art:"econ",body:p.name+"と"+PREFS[other].name+"の交易で双方の経済が成長した。"});
+  }else if(action==="treaty"&&target){
+   const other=target.owner,rel=aiPairRelation(id,other),bonus=(trait==="loyal"||trait==="crafty")?.12:0;
+   const acceptance=clamp(.32+rel*.006+bonus+cfg.treatyBonus,.06,.94),already=!!S.aiPacts[id][other];
+   if(!already&&Math.random()<acceptance){
+    S.aiPacts[id][other]=true;S.aiPacts[other][id]=true;setAIPairRelation(id,other,rel+ri(9,15));
+    const line=logAIDiplomacy(id,other,"対等な相互協力協定を結び、地域の安定を守りたい。","treaty");
+    rememberAIDecision(id,PREFS[other].name+"と協力協定を締結。");rememberAIDecision(other,p.name+"との協定を受諾し、相互協力関係を開始。");
+    if(Math.random()<.82)ev.push({k:"ai",cap:p.name+"と"+PREFS[other].name+"が協力協定を締結。",e:"🤝",art:"diplo",body:line});
+   }else if(!already){setAIPairRelation(id,other,rel-ri(1,3));rememberAIDecision(id,PREFS[other].name+"は協定条件の再検討を希望。");}
+  }else if(action==="culture"&&target){
+   const other=target.owner;setAIPairRelation(id,other,aiPairRelation(id,other)+ri(3,6));
+   S.aiTrust[id]=clamp(S.aiTrust[id]+1.2,0,100);
+   const line=logAIDiplomacy(id,other,"文化・教育の交流を続け、互いの地域性を尊重しよう。","culture");
+   rememberAIDecision(id,PREFS[other].name+"と文化・教育交流。");
+   if(Math.random()<.6)ev.push({k:"worldAI",cap:p.name+"と"+PREFS[other].name+"が文化・教育交流を開始。",e:"🎓",art:"diplo",body:line});
+  }
+ }
+ for(let a=0;a<47;a++)for(let b=a+1;b<47;b++){
+  const r=aiPairRelation(a,b),drift=S.aiPacts[a][b] ? .18 : (r<0 ? .12 : -.08);
+  setAIPairRelation(a,b,r+drift);
+ }
+}
 function aiPhase(ev){
-  const out={attacks:[],lost:false,gained:false};
-  const bl=blocs().filter(b=>b.owner!==S.player);
-  const targets=[];
-  bl.forEach(b=>{
-    const nb=frontsOf(b.owner).filter(e=>S.owner[e.to]!==b.owner);
-    if(!nb.length) return;
-    const tr=PREFS[b.owner].tr;
-    let prob=0.42;
-    if(tr==="aggressive")prob=0.72; else if(tr==="opportunist")prob=0.6;
-    else if(tr==="merchant")prob=0.3; else if(tr==="loyal")prob=0.26; else if(tr==="cautious")prob=0.22;
-    if(Math.random()<prob) targets.push({b,edges:nb,tr});
-  });
-  // プレイヤー同盟は攻撃しない
-  targets.sort((a,b)=>b.b.power-a.b.power);
-  targets.slice(0,4).forEach(({b,edges})=>{
-    const e=pick(edges);
-    const tgt=e.to;
-    if(S.owner[tgt]===S.player && S.ally[b.owner] && S.rel[b.owner]>-40) return;
-    if(S.owner[tgt]===S.player && S.rel[b.owner]>25) return;
-    const atk=S.mil[tgt]*0.4+(b.mil/b.tiles.length)*0.42+rnd(0,14);
-    let def=S.mil[tgt]*0.6+rnd(0,14);
-    if(S.owner[tgt]===S.player) def+=(S.defBoost||0);
-    if(atk>def){
-      const prev=S.owner[tgt];
-      S.owner[tgt]=b.owner; S.mil[tgt]=Math.round(S.mil[tgt]*0.9);
-      S.rel[b.owner]=clamp(S.rel[b.owner]-6,-100,100);
-      out.attacks.push({win:true,by:b.owner,tile:tgt,prev});
-      if(prev===S.player){ out.lost=true; S.morale=clamp(S.morale-7,0,100); S.troops=Math.max(0,S.troops-4); }
-      ev.push({k:"ai",cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",
-        body:byId(b.owner).name+"の軍が"+byId(tgt).name+"の守りを破った。"+(prev===S.player?"我が領土が削られた。":"")});
-    }else{
-      out.attacks.push({win:false,by:b.owner,tile:tgt,prev:S.owner[tgt]});
-      ev.push({k:"ai",cap:byId(b.owner).name+"、"+byId(tgt).name+"で敗退",e:"🛡",art:"war",
-        body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
-    }
-  });
-  return out;
+ aiAutonomousPhase(ev);const cfg=difficultyConfig();
+ const out={attacks:[],lost:false,gained:false},blocsNow=blocs().filter(b=>b.owner!==S.player),targets=[];
+ blocsNow.forEach(b=>{
+  const edges=frontsOf(b.owner).filter(e=>S.owner[e.to]!==b.owner);if(!edges.length)return;
+  const tr=PREFS[b.owner].tr;let prob=.42;
+  if(tr==="aggressive")prob=.72;else if(tr==="opportunist")prob=.6;else if(tr==="merchant")prob=.3;else if(tr==="loyal")prob=.26;else if(tr==="cautious")prob=.22;
+  prob=clamp(prob*cfg.aiAggression,0,.94);if(Math.random()<prob)targets.push({b:b,edges:edges});
+ });
+ targets.sort((a,b)=>b.b.power-a.b.power);
+ targets.slice(0,cfg.attackLimit).forEach(({b,edges})=>{
+  const edge=pick(edges),tgt=edge.to;
+  if(S.owner[tgt]===S.player&&S.ally[b.owner]&&S.rel[b.owner]>-40)return;
+  if(S.owner[tgt]===S.player&&S.rel[b.owner]>25)return;
+  const atk=(S.mil[tgt]*.4+(b.mil/b.tiles.length)*.42+rnd(0,14))*cfg.aiMilitary;
+  let def=S.mil[tgt]*.6+rnd(0,14);if(S.owner[tgt]===S.player)def+=(S.defBoost||0);
+  if(atk>def){
+   const prev=S.owner[tgt];S.owner[tgt]=b.owner;S.mil[tgt]=Math.round(S.mil[tgt]*.9);
+   S.rel[b.owner]=clamp(S.rel[b.owner]-6,-100,100);out.attacks.push({win:true,by:b.owner,tile:tgt,prev:prev});
+   if(prev===S.player){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
+   ev.push({k:"ai",cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
+  }else{
+   out.attacks.push({win:false,by:b.owner,tile:tgt,prev:S.owner[tgt]});
+   ev.push({k:"ai",cap:byId(b.owner).name+"、"+byId(tgt).name+"で攻勢失敗",e:"🛡",art:"war",body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
+  }
+ });
+ return out;
 }
 
 /* ---- 勝敗判定 ---- */
