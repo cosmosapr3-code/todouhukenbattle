@@ -19,7 +19,7 @@
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
-const BUILD_VERSION = "2026-12-02-full-rewrite-3";
+const BUILD_VERSION = "2026-12-02-full-rewrite-4-fast-timeouts";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 
 const MAX_BODY_BYTES = 160 * 1024;
