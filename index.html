@@ -92,18 +92,31 @@ input{font-family:inherit}
 .datepill{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;
  padding:4px 18px;border-radius:20px;font-size:13px;letter-spacing:.08em;border:1px solid #755a38;
  box-shadow:0 2px 5px rgba(90,70,40,.22);font-family:system-ui,-apple-system,sans-serif}
-.mapwrap{flex:1;min-height:0;display:grid;place-items:center;padding:0 4px}
-svg#map{height:100%;width:100%}
+.mapwrap{flex:1;min-height:0;display:grid;place-items:center;padding:0 4px;overflow:hidden}
+svg#map{height:100%;width:100%;touch-action:none;cursor:grab;user-select:none}
+svg#map.dragging{cursor:grabbing}
 #map .tile{cursor:pointer}
-#map .tile rect{stroke:rgba(255,255,255,.78);stroke-width:1.1;transition:filter .15s,stroke .15s}
-#map .tile:hover rect{filter:brightness(1.12);stroke:#7a5c39;stroke-width:1.8}
-#map .tile.sel rect{stroke:#b4553f;stroke-width:2.6}
+#map .tile .land{stroke:rgba(255,255,255,.78);stroke-width:1.1;transition:filter .18s,stroke .18s}
+#map .tile:hover .land{filter:brightness(1.12);stroke:#7a5c39;stroke-width:1.8}
+#map .tile.sel .land{stroke:#b4553f;stroke-width:2.6}
 #map .tile text{font-size:11.5px;fill:#2f2820;pointer-events:none;text-anchor:middle;
  font-family:"Hiragino Sans","Noto Sans JP",sans-serif;font-weight:600}
 #map .tile text.s{font-size:9.4px}
 #map .tile text.crown{fill:#7b1f1f;font-size:9px}
 #map .tile.annexed rect{opacity:.92}
-#map .tile.mine rect{stroke:#8f2f22;stroke-width:1.9}
+#map .tile.mine .land{stroke:#8f2f22;stroke-width:1.9}
+#map .tile .land.territory-changing{stroke:#fff2ad;stroke-width:2.8;transform-box:fill-box;transform-origin:center;animation:territoryCapture 1.9s cubic-bezier(.2,.75,.25,1) both}
+@keyframes territoryCapture{
+ 0%{fill:var(--old-fill);filter:brightness(1);opacity:.92}
+ 18%{fill:#fff0a8;filter:brightness(1.55) drop-shadow(0 0 5px rgba(255,225,130,.95));transform:scale(1.012)}
+ 42%{fill:var(--new-fill);filter:brightness(1.5) drop-shadow(0 0 8px rgba(255,225,130,.8));transform:scale(1.018)}
+ 72%{fill:var(--new-fill);filter:brightness(1.22) drop-shadow(0 0 4px rgba(255,225,130,.5));transform:scale(1.006)}
+ 100%{fill:var(--new-fill);filter:none;transform:scale(1)}
+}
+.map-controls{position:absolute;right:12px;top:31px;z-index:7;display:flex;align-items:center;gap:4px;padding:4px;border:1px solid rgba(126,99,59,.28);border-radius:9px;background:rgba(253,249,239,.94);box-shadow:0 2px 9px rgba(60,45,25,.14)}
+.map-zoom-btn{width:29px;height:28px;display:grid;place-items:center;border:1px solid #d7c6a6;border-radius:6px;background:linear-gradient(#fffdf8,#efe3cc);color:#604a2e;font-size:18px;line-height:1}
+.map-zoom-btn:hover{background:#fff}
+.map-zoom-label{min-width:42px;text-align:center;font:10px system-ui,sans-serif;color:#725c3d}
 .worldbtn{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);border:1px solid #755a38;
  background:linear-gradient(#a8834f,#87683f);color:#fdf7e9;border-radius:16px;padding:4px 14px;font-size:11.5px;
  box-shadow:0 2px 6px rgba(90,70,40,.25)}
@@ -445,6 +458,12 @@ svg#map{max-height:100%;overflow:visible}
         <button class="nb" onclick="shiftScene(-1)">◀</button>
         <div class="datepill" id="datepill">2026年6月25日</div>
         <button class="nb" onclick="shiftScene(1)">▶</button>
+      </div>
+      <div class="map-controls" aria-label="地図の拡大縮小">
+        <button class="map-zoom-btn" type="button" title="拡大" aria-label="地図を拡大" onclick="zoomMap(1.25)">＋</button>
+        <button class="map-zoom-btn" type="button" title="縮小" aria-label="地図を縮小" onclick="zoomMap(0.8)">−</button>
+        <span class="map-zoom-label" id="map-zoom-label">100%</span>
+        <button class="map-zoom-btn" type="button" title="全体表示に戻す" aria-label="地図をリセット" onclick="resetMapView()">↺</button>
       </div>
       <div class="mapwrap"><svg id="map" viewBox="0 0 690 648" aria-label="47都道府県地図"></svg><div id="map-status" class="map-status">県境データ読み込み中…</div></div>
       <button class="worldbtn" onclick="openStats()">🗺 ワールド</button>
@@ -1160,11 +1179,16 @@ async function endTurn(autoTick=false){
    e:e.e||"📌",a:Number.isInteger(e.a)?e.a:null,b:Number.isInteger(e.b)?e.b:null,
    tile:Number.isInteger(e.tile)?e.tile:null
   }));
+  const mapChanges=ev.filter(e=>Number.isInteger(e.tile)&&(e.k==="capture"||e.k==="ai")).map(e=>({
+   tile:e.tile,fromOwner:e.k==="capture"?e.from:(Number.isInteger(e.defender)?e.defender:e.b),
+   toOwner:e.k==="capture"?e.a:(Number.isInteger(e.attacker)?e.attacker:e.a)
+  })).filter(x=>Number.isInteger(x.fromOwner)&&Number.isInteger(x.toOwner)&&x.fromOwner!==x.toOwner);
   S.turnReport={
    turn:resolvedTurn,nextTurn:S.turn,date:dateStr(S.day),
    fundsGain:S.funds-fundsBefore,troopsGain:Math.round(S.troops-troopsBefore),
    actions:pending.map(a=>({label:String(a.label||"指示"),text:String(a.text||"")})),
-   events:reportEvents,outcome:S.over?{title:S.over.title,body:S.over.body}:null
+   events:reportEvents,mapChanges:mapChanges,
+   outcome:S.over?{title:S.over.title,body:S.over.body}:null
   };
   renderAll();save();openTurnReport();
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
@@ -1897,6 +1921,67 @@ function executePlannedDirective(plan,originalText){
 /* ================= 描画 ================= */
 const $=id=>document.getElementById(id);
 const TW=56, TH=46, MAPW=TW*12, MAPH=TH*14;
+const MAP_BASE_WIDTH=690,MAP_BASE_HEIGHT=648;
+let MAP_VIEW={scale:1,x:0,y:0};
+let MAP_POINTER_DRAG=null,MAP_IGNORE_CLICK=false,MAP_IGNORE_CLICK_TIMER=null;
+function applyMapView(){
+ const svg=$("map");if(!svg)return;
+ const scale=clamp(MAP_VIEW.scale,1,5),width=MAP_BASE_WIDTH/scale,height=MAP_BASE_HEIGHT/scale;
+ MAP_VIEW.scale=scale;
+ MAP_VIEW.x=clamp(MAP_VIEW.x,0,MAP_BASE_WIDTH-width);
+ MAP_VIEW.y=clamp(MAP_VIEW.y,0,MAP_BASE_HEIGHT-height);
+ svg.setAttribute("viewBox",MAP_VIEW.x.toFixed(2)+" "+MAP_VIEW.y.toFixed(2)+" "+width.toFixed(2)+" "+height.toFixed(2));
+ const label=$("map-zoom-label");if(label)label.textContent=Math.round(scale*100)+"%";
+}
+function zoomMap(factor,clientX=null,clientY=null){
+ const svg=$("map");if(!svg)return;
+ const rect=svg.getBoundingClientRect(),oldW=MAP_BASE_WIDTH/MAP_VIEW.scale,oldH=MAP_BASE_HEIGHT/MAP_VIEW.scale;
+ const px=clientX===null?.5:clamp((clientX-rect.left)/Math.max(1,rect.width),0,1);
+ const py=clientY===null?.5:clamp((clientY-rect.top)/Math.max(1,rect.height),0,1);
+ const anchorX=MAP_VIEW.x+oldW*px,anchorY=MAP_VIEW.y+oldH*py;
+ MAP_VIEW.scale=clamp(MAP_VIEW.scale*factor,1,5);
+ const newW=MAP_BASE_WIDTH/MAP_VIEW.scale,newH=MAP_BASE_HEIGHT/MAP_VIEW.scale;
+ MAP_VIEW.x=anchorX-newW*px;MAP_VIEW.y=anchorY-newH*py;applyMapView();
+}
+function resetMapView(){MAP_VIEW={scale:1,x:0,y:0};applyMapView();}
+function bindMapNavigation(svg){
+ if(svg.dataset.navigationBound==="1")return;
+ svg.dataset.navigationBound="1";
+ svg.addEventListener("wheel",e=>{
+  e.preventDefault();zoomMap(e.deltaY<0?1.16:.86,e.clientX,e.clientY);
+ },{passive:false});
+ svg.addEventListener("dblclick",e=>{e.preventDefault();zoomMap(1.35,e.clientX,e.clientY);});
+ svg.addEventListener("click",e=>{
+  if(!MAP_IGNORE_CLICK)return;
+  e.preventDefault();e.stopPropagation();MAP_IGNORE_CLICK=false;
+ },true);
+ svg.addEventListener("pointerdown",e=>{
+  if(e.button!==0)return;
+  MAP_POINTER_DRAG={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,
+   viewX:MAP_VIEW.x,viewY:MAP_VIEW.y,width:MAP_BASE_WIDTH/MAP_VIEW.scale,height:MAP_BASE_HEIGHT/MAP_VIEW.scale,moved:false};
+ });
+ window.addEventListener("pointermove",e=>{
+  const drag=MAP_POINTER_DRAG;if(!drag||drag.pointerId!==e.pointerId)return;
+  const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY;
+  if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;
+  if(!drag.moved)return;
+  const rect=svg.getBoundingClientRect();
+  MAP_VIEW.x=drag.viewX-dx*drag.width/Math.max(1,rect.width);
+  MAP_VIEW.y=drag.viewY-dy*drag.height/Math.max(1,rect.height);
+  applyMapView();svg.classList.add("dragging");
+  if(e.cancelable)e.preventDefault();
+ },{passive:false});
+ const finish=e=>{
+  const drag=MAP_POINTER_DRAG;if(!drag||(e.pointerId!==undefined&&drag.pointerId!==e.pointerId))return;
+  MAP_POINTER_DRAG=null;svg.classList.remove("dragging");
+  if(drag.moved){
+   MAP_IGNORE_CLICK=true;if(MAP_IGNORE_CLICK_TIMER)clearTimeout(MAP_IGNORE_CLICK_TIMER);
+   MAP_IGNORE_CLICK_TIMER=setTimeout(()=>{MAP_IGNORE_CLICK=false;},260);
+  }
+ };
+ window.addEventListener("pointerup",finish);
+ window.addEventListener("pointercancel",finish);
+}
 
 function renderAll(){
   if(!S) return;
@@ -1991,25 +2076,34 @@ function mapTilePath(id){
 }
 function renderMap(){
   const svg=$("map");let out="";
+  const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
     const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isSel=SEL===p.id;
+    const change=mapChanges.get(p.id),oldColor=change&&PREFS[change.fromOwner]?PREFS[change.fromOwner].color:op.color;
+    const landClass="land"+(change&&change.fromOwner!==change.toOwner?" territory-changing":"");
+    const landStyle=change&&change.fromOwner!==change.toOwner?' style="--old-fill:'+oldColor+';--new-fill:'+op.color+'"':"";
     const sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
     if(sh){
       out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
         <title>${p.name} ／ 支配：${op.name} ／ 兵力 ${S.mil[p.id]} ／ 経済 ${S.eco[p.id]}</title>
-        <path class="land" d="${sh.d}" fill="${op.color}" fill-rule="evenodd"/>
+        <path class="${landClass}"${landStyle} d="${sh.d}" fill="${op.color}" fill-rule="evenodd"/>
         <circle class="map-dot" cx="${sh.label[0]}" cy="${sh.label[1]}" r="2.1"/>
         ${isSel?`<text x="${sh.label[0]}" y="${sh.label[1]-7}" class="map-name">${p.name}</text>`:""}
       </g>`;
     }else{
       const dx=TW/2+Math.sin((p.id+1)*1.7)*7,dy=TH/2+Math.cos((p.id+1)*1.3)*6;
       out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" transform="translate(${p.gx*TW},${p.gy*TH})">
-        <path class="land" d="${mapTilePath(p.id)}" fill="${op.color}"/>
+        <path class="${landClass}"${landStyle} d="${mapTilePath(p.id)}" fill="${op.color}"/>
         <circle class="map-dot" cx="${dx}" cy="${dy}" r="2.4"/><text x="${TW/2}" y="${TH/2+3}">${p.name}</text>
       </g>`;
     }
   });
   svg.innerHTML=out;
+  bindMapNavigation(svg);applyMapView();
+  if(mapChanges.size){S.mapAnimations=[];}
+  svg.querySelectorAll(".territory-changing").forEach(path=>{
+    path.addEventListener("animationend",()=>{path.classList.remove("territory-changing");path.style.removeProperty("--old-fill");path.style.removeProperty("--new-fill");},{once:true});
+  });
   svg.querySelectorAll(".tile").forEach(g=>{
     const id=+g.dataset.i,select=()=>{SEL=id;renderMap();renderChatHead();renderChat();};
     g.addEventListener("click",select);
@@ -2144,6 +2238,7 @@ function openTurnReport(){
 function continueTurnReport(){
  if(!S||!S.turnReport)return;
  const report=S.turnReport;
+ S.mapAnimations=Array.isArray(report.mapChanges)?report.mapChanges:[];
  S.turnReport=null;
  $("m-turn-report").classList.remove("open");
  renderAll();save();
