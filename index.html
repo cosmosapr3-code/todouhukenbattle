@@ -138,6 +138,7 @@ svg#map.dragging{cursor:grabbing}
 .msg{max-width:88%;padding:7px 10px;border-radius:10px;font-size:12.3px;line-height:1.72;background:#efe4cd;
  border:1px solid #e0d0b0;box-shadow:0 1px 2px rgba(90,70,40,.07);margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
 .msg.me{margin-left:auto;background:#e6eef2;border-color:#cbdbe3}
+.msg.chat-error{background:#fff6f4;border-color:#dfb1a9;color:#813c35}.msg.chat-error button{margin-top:8px}.msg.chat-error button:disabled{opacity:.65;cursor:wait}
 .msg .who{font-size:10px;color:var(--ink3);margin-bottom:3px;letter-spacing:.04em}
 .msg .fx{font-size:10.5px;color:#8a6a45;margin-top:5px;border-top:1px dotted #d8c8a8;padding-top:4px}
 .divider{text-align:center;font-size:10.5px;color:var(--ink3);margin:10px 0;font-family:system-ui,sans-serif}
@@ -2095,29 +2096,81 @@ function shiftScene(d){
 
 /* ---- 外交チャット ---- */
 function ensureChat(id){ S.chat[id]=S.chat[id]||[]; return S.chat[id]; }
+function chatRetryErrorEntry(userMessage,error){
+ return {who:"error",id:"chat_retry_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7),
+  retryForId:userMessage.id,text:String(error||"一時的な通信エラー"),day:S.day,attempts:0,retrying:false};
+}
+function isRetryableChatFailure(result){
+ return !!(result&&result.fallback&&result.error&&result.error!=="外部AIが無効です"&&aiOn());
+}
+function retryFailedChat(prefectureId,errorId){
+ const c=ensureChat(prefectureId);
+ const errorIndex=c.findIndex(m=>m.who==="error"&&m.id===String(errorId));
+ if(errorIndex<0){toast("再試行するエラーが見つかりません。");return;}
+ const errorEntry=c[errorIndex];
+ if(errorEntry.retrying){toast("この返答は再試行中です。");return;}
+ const userMessage=c.find(m=>m.who==="me"&&m.id===errorEntry.retryForId);
+ if(!userMessage){toast("元の発言が見つからないため、再試行できません。");return;}
+ errorEntry.retrying=true;errorEntry.attempts=(Number(errorEntry.attempts)||0)+1;
+ save();renderChat();
+ const typing=document.createElement("div");
+ typing.className="typing";typing.textContent="前の発言を再送しています…";
+ $("chat-body").appendChild(typing);$("chat-body").scrollTop=$("chat-body").scrollHeight;
+ const history=c.slice(0,errorIndex);
+ history.push(userMessage);
+ Promise.resolve(respondTo(prefectureId,userMessage.text,history)).then(result=>{
+  const live=ensureChat(prefectureId);
+  const currentIndex=live.findIndex(m=>m.who==="error"&&m.id===String(errorId));
+  if(currentIndex<0)return;
+  const current=live[currentIndex];
+  if(isRetryableChatFailure(result)){
+   current.retrying=false;
+   current.lastError=String(result.error).slice(0,260);
+   current.text="AIがまだ応答できませんでした。もう一度「再試行」を押せます。\n原因："+current.lastError.slice(0,220);
+   toast("まだAIから返答がありません。元の発言は保存されています。");
+  }else{
+   live[currentIndex]={who:"them",text:String(result.text||"返答を取得できませんでした。"),day:S.day};
+   toast("AIの返答を取得しました。");
+  }
+  save();renderChat();
+ }).catch(error=>{
+  const live=ensureChat(prefectureId);
+  const current=live.find(m=>m.who==="error"&&m.id===String(errorId));
+  if(current){
+   current.retrying=false;current.lastError=String(error?.message||error||"通信エラー");
+   current.text="AIがまだ応答できませんでした。もう一度「再試行」を押せます。\n原因："+current.lastError.slice(0,220);
+   save();renderChat();
+  }
+  toast("再試行に失敗しました。元の発言は残してあります。");
+ }).finally(()=>{typing.remove();});
+}
 function sendChat(){
   const inp=document.getElementById("chat-input");
   const txt=inp.value.trim(); if(!txt||S.over) return;
   const target=SEL; if(target===null){toast("先に「県を選ぶ」から会話相手を選んでください。");return;}
   const c=ensureChat(target);
-  c.push({who:"me",text:txt,day:S.day});
+  const userMessage={who:"me",id:"chat_user_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7),text:txt,day:S.day};
+  c.push(userMessage);
   inp.value=""; renderChat();
   const body=document.getElementById("chat-body");
-  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大20秒）"; body.appendChild(tp);
+  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…"; body.appendChild(tp);
   body.scrollTop=body.scrollHeight;
-  Promise.resolve(respondTo(target,txt,c)).then(r=>{
+  Promise.resolve(respondTo(target,txt,c)).then(result=>{
     tp.remove();
-    c.push({who:"them",text:r.text,day:S.day});
-    if(r.fallback){
-      const localUsed=r.error==="外部AIが無効です";
-      toast(localUsed?"外部AIは無効のため、内蔵AIで応答しました。":"外部AIの返答を取得できませんでした。"+(r.error?" 原因："+r.error:"")+" 設定の「AI接続テスト」で確認できます。");
+    if(isRetryableChatFailure(result)){
+      c.push(chatRetryErrorEntry(userMessage,result.error));
+      toast("AIが一時的に応答できませんでした。エラー行の「再試行」から同じ発言を送り直せます。");
+    }else{
+      c.push({who:"them",text:result.text,day:S.day});
+      if(result.fallback&&result.error==="外部AIが無効です")toast("外部AIは無効のため、内蔵AIで応答しました。");
     }
-    renderChat(); save();
-  }).catch(err=>{
-    console.error("chat processing failed",err);
+    renderChat();save();
+  }).catch(error=>{
+    console.error("chat processing failed",error);
     tp.remove();
-    c.push({who:"them",text:"【チャット処理エラー】\n返答を取得できませんでした。内蔵AIの定型文には切り替えず、処理を停止しました。\n"+String(err&&err.message||err||"unknown error"),day:S.day});
-    renderChat(); save();
+    c.push(chatRetryErrorEntry(userMessage,error?.message||error||"チャット処理エラー"));
+    renderChat();save();
+    toast("AIの返答に失敗しました。エラー行の「再試行」から同じ発言を送り直せます。");
   });
 }
 function maybeIncomingChat(){ /* 自動の定型メッセージは送らない */ }
@@ -2945,11 +2998,19 @@ function renderChat(){
   }
   const real=SEL,c=ensureChat(real);
   if(!c.length)c.push({who:"them",day:S.day,text:`${PREFS[real].name}です。話を始めましょう。今日は何について話しますか。`});
-  el.innerHTML=c.map(m=>`${m.who==="them"?`<div class="divider">${dateStr(m.day)}</div>`:""}
+  el.innerHTML=c.map(m=>{
+    if(m.who==="error"){
+      return '<div class="msg chat-error"><div class="who">AI返答エラー</div><div>'+esc(m.text)+'</div>'+
+       '<button class="btn sm" type="button" '+(m.retrying?"disabled":"")+
+       ' onclick="retryFailedChat('+real+',\''+esc(m.id)+'\')">'+
+       (m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
+    }
+    return `${m.who==="them"?`<div class="divider">${dateStr(m.day)}</div>`:""}
     <div class="msg ${m.who==="me"?"me":""}">
       <div class="who">${m.who==="me"?playerLabel():PREFS[real].name}</div>
       ${esc(m.text)}
-    </div>`).join("")+
+    </div>`;
+  }).join("")+
     `<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— ${dateStr(S.day)} ／ ${aiOn()?"外部AI（LLM）接続設定あり":"内蔵AI・意味解析"} —</div>`;
   el.scrollTop=el.scrollHeight;
 }
@@ -3547,7 +3608,7 @@ function startVoice(target){
     if(!S.rel)S.rel=PREFS.map(()=>0);
     S.ally=S.ally||PREFS.map(()=>false);
     S.actions=S.actions||[];S.turnReport=S.turnReport||null;S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
-    S.news=S.news||[];S.log=S.log||[];S.chat=S.chat||{};S.ap=S.ap===undefined?3:S.ap;
+    S.news=S.news||[];S.log=S.log||[];S.chat=S.chat||{};Object.values(S.chat).forEach(lines=>(lines||[]).forEach(line=>{if(line?.who==="error")line.retrying=false;}));S.ap=S.ap===undefined?3:S.ap;
     S.playerName=S.playerName||PREFS[S.player].name;
     S.playerHome=Number.isInteger(S.playerHome)?S.playerHome:S.player;
     S.playerMode=S.playerMode||"prefecture";
