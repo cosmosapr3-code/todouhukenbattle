@@ -13,7 +13,7 @@
  * このWorkerは /v1/chat/completions と /chat/completions の両方に対応します。
  *
  * 重要:
- *   - GLM-4.7-FlashをWorkers AI bindingから直接実行します。
+ *   - Gemma 4 26B A4BをWorkers AI bindingから直接実行します。
  *   - JSON modeは強制しません。ゲーム側のsystem promptに従ってJSON本文を生成します。
  *   - 外部AIが失敗した場合、定型文に偽装せずHTTPエラーを返します。
  */
@@ -307,15 +307,14 @@ async function runAI(messages, maxTokens, temperature, env) {
   /*
    * JSON modeはここでは渡さない。
    * ゲーム側はsystem promptでJSONのみを返すよう指示している。
-   * GLM-4.7-Flashではthinkingを明示的に無効化し、最終回答の生成に集中させる。
+   * Gemma 4 26B A4Bではthinkingを明示的に無効化し、最終回答の生成に集中させる。
    */
   const input = {
     messages: messages,
     max_completion_tokens: maxTokens,
     temperature: temperature,
     chat_template_kwargs: {
-      enable_thinking: false,
-      clear_thinking: true
+      enable_thinking: false
     },
     stream: false
   };
