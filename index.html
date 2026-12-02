@@ -450,6 +450,26 @@ svg#map{max-height:100%;overflow:visible}
 .ag-meeting-line small{display:block;color:#98866b;font-size:9.5px;margin-bottom:2px}
 .ag-meeting-line.fallback{border-left-color:#c18b6a}
 @media(max-width:560px){.ag-members{grid-template-columns:1fr}.ag-create-row,.ag-rename-row{flex-wrap:wrap}}
+
+/* Overseas chapter */
+.world-land{fill:#c7d6c4;stroke:#93a99c;stroke-width:1.8;stroke-linejoin:round;opacity:.92}
+.world-map-label{font-size:13px;fill:#82938a;text-anchor:middle;letter-spacing:.15em;pointer-events:none}
+.world-country{cursor:pointer;outline:none}
+.world-country .country-halo{fill:rgba(255,255,255,.08);stroke:transparent;stroke-width:2}
+.world-country.selected .country-halo{fill:rgba(206,164,91,.22);stroke:#a77c3c}
+.world-country .country-dot{stroke:#617b79;stroke-width:1.5;filter:drop-shadow(0 2px 2px rgba(53,69,62,.2))}
+.world-country.partner .country-dot{stroke:#9a6f2e;stroke-width:2.5}
+.world-country .country-flag{font-size:17px;text-anchor:middle;pointer-events:none}
+.world-country .country-name{font-size:10px;text-anchor:middle;fill:#30443d;stroke:#eef4ee;stroke-width:2px;paint-order:stroke;pointer-events:none;font-weight:800}
+.world-country .country-status{font-size:8px;text-anchor:middle;fill:#536c62;stroke:#eef4ee;stroke-width:2px;paint-order:stroke;pointer-events:none}
+.overseas-progress{height:9px;border-radius:9px;background:#e8dfcf;overflow:hidden;margin:6px 0 10px}
+.overseas-progress i{display:block;height:100%;background:linear-gradient(90deg,#759d9a,#c39a50);border-radius:9px}
+.overseas-howto{padding:9px 10px;background:#eef3ec;border:1px solid #cddbcf;border-radius:8px;font-size:10.5px;line-height:1.8;color:#52655a}
+.overseas-intro-sheet{max-width:min(560px,94vw);text-align:center}
+.overseas-intro-globe{font-size:64px;margin:7px auto}
+#overseas-intro-body h2{font-size:23px;color:#765b35;letter-spacing:.08em;margin:7px}
+#overseas-intro-body p{font-size:13px;line-height:1.9;color:#554936}
+.overseas-intro-stat{background:#f0e7d6;border:1px solid #d9c8a8;border-radius:9px;padding:10px;margin-top:12px;font-size:12px;color:#725a38;font-weight:700}
 </style>
 </head>
 <body>
@@ -650,6 +670,7 @@ svg#map{max-height:100%;overflow:visible}
   <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-alliance-groups')">完了</button></div>
 </div></div>
 
+<div class="modal" id="m-overseas-intro"><div class="sheet overseas-intro-sheet"><div class="sh-head"><h2>海外編へ進出</h2></div><div class="sh-body" id="overseas-intro-body"></div><div class="sh-foot"><button class="btn primary" onclick="closeModal(&quot;m-overseas-intro&quot;)">海外編を始める</button></div></div></div>
 <div class="modal" id="m-result"><div class="sheet" style="max-width:min(560px,94vw)">
   <div class="sh-head"><h2>最終結果</h2></div>
   <div class="sh-body" id="result-body"></div>
@@ -1067,7 +1088,7 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
  const cleanName=String(playerName||"プレイヤー").trim().slice(0,18)||"プレイヤー";
  const independent=playerMode==="independent";
  S={
-  turn:1,day:0,player:home,playerHome:home,playerName:cleanName,
+  turn:1,day:0,phase:"japan",player:home,playerHome:home,playerName:cleanName,
   playerMode:independent?"independent":"prefecture",
   playerAffiliation:independent?null:home,
   objective:"47都道府県の統一",startProtectionUntil:5,
@@ -1770,6 +1791,7 @@ function allianceGroupCommand(text){
 
 /* ================= ターン解決 ================= */
 function addAction(){
+  if(S&&S.phase==="overseas"){addOverseasAction();return;}
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
   if(allianceGroupCommand(txt)){inp.value="";renderAll();save();return;}
@@ -1806,6 +1828,7 @@ function toggleWorldClock(){
  updateWorldClockUI();toast(WORLD_RUNNING?"世界時間を再開しました":"世界時間を一時停止しました");
 }
 async function endTurn(autoTick=false){
+ if(S&&S.phase==="overseas"){await endOverseasTurn(autoTick);return;}
  if(!S||S.over||WORLD_TICK_BUSY)return;
  const directText=$("action-input")?.value.trim();
  if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
@@ -2161,6 +2184,7 @@ async function aiPhase(ev){
 
 /* ---- 勝敗判定 ---- */
 function checkOver(){
+ if(S&&S.phase==="overseas")return;
  let n=playerTiles().length;
  if(n===0&&S.turn<=(S.startProtectionUntil||0)){
   const home=Number.isInteger(S.playerHome)?S.playerHome:S.player;
@@ -2168,7 +2192,7 @@ function checkOver(){
   S.log.push({day:S.day,turn:S.turn,txt:"初期保護により拠点を再確保した。"});
  }
  if(n===0)S.over={win:false,title:"滅亡",body:"我が勢力は地図から消えた。47県の生存競争は、別の勢力の手に落ちた。"};
- else if(n===47)S.over={win:true,title:"統一",body:"47都道府県すべてがあなたの勢力に統一された。"};
+ else if(n===47||S.owner.every(owner=>owner===S.player))startOverseasPhase();
 }
 
 /* ---- 新聞 ---- *//* ---- 新聞 ---- */
@@ -2312,6 +2336,7 @@ function retryFailedChat(prefectureId,errorId){
  }).finally(()=>{typing.remove();});
 }
 function sendChat(){
+  if(S&&S.phase==="overseas"){sendOverseasChat();return;}
   const inp=document.getElementById("chat-input");
   const txt=inp.value.trim(); if(!txt||S.over) return;
   const target=SEL; if(target===null){toast("先に「県を選ぶ」から会話相手を選んでください。");return;}
@@ -2973,10 +2998,26 @@ function renderAll(){
   $("ap-note").textContent="行動力 "+S.ap+"/3";
   $("scene-idx").textContent=((S.sceneIdx||0)+1)+"/"+Math.max(1,S.scenes.length);
   if(S.over) showResult();
+  if(S.overseasAnnouncementPending)showOverseasIntro();
   if($('m-world-status')?.classList.contains('open'))renderWorldStatus();
 }
 
 function renderHeader(){
+  if(S.phase==="overseas"){
+   ensureOverseasState();const state=document.querySelector(".top-state"),fundChip=$("c-funds")?.parentElement,troopChip=$("c-troops")?.parentElement,moraleChip=$("c-morale")?.parentElement;
+   if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 協力国 <b id="c-own">'+overseasPartners().length+'</b><span class="muted">/'+OVERSEAS_GOAL+'</span>';
+   if(fundChip)fundChip.innerHTML='国際予算 <b id="c-funds">'+S.overseas.funds+'</b>億';if(troopChip)troopChip.style.display="none";
+   if(moraleChip)moraleChip.innerHTML='平均関係 <b id="c-morale">'+Math.round(S.overseas.countries.reduce((n,c)=>n+c.relation,0)/S.overseas.countries.length)+'</b>';
+   $("c-ap").textContent=S.ap;$("btn-end").textContent=S.actions.length?"海外指示済み（"+S.actions.length+"件）・ターン進行":"海外ターン進行";
+   const input=$("action-input");if(input)input.placeholder="海外の国名と行動を入力…（例：アメリカと協力協定を結ぶ）";
+   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";updateWorldClockUI();return;
+  }
+  const troopChip=$("c-troops")?.parentElement;if(troopChip)troopChip.style.display="";
+  const state=document.querySelector(".top-state");if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 支配 <b id="c-own">'+playerTiles().length+'</b><span class="muted">/47</span>';
+  const fundChip=$("c-funds")?.parentElement;if(fundChip)fundChip.innerHTML='資金 <b id="c-funds">'+S.funds+'</b>億';
+  const moraleChip=$("c-morale")?.parentElement;if(moraleChip)moraleChip.innerHTML='民心 <b id="c-morale">'+S.morale+'</b>';
+  const input=$("action-input");if(input)input.placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）";
+  const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🗺 ワールド";
   $("c-turn").textContent=S.turn;
   $("c-own").textContent=playerTiles().length;
   $("c-funds").textContent=S.funds;
@@ -2990,6 +3031,7 @@ function renderHeader(){
 /* ---------- タイムライン ---------- */
 function renderTimeline(){
   const el=$("timeline"); if(!S) return;
+  if(S.phase==="overseas"){renderOverseasTimeline();return;}
   const idx=clamp(S.sceneIdx||0,0,S.scenes.length-1);
   const sc=S.scenes[idx]||{t:"静穏",e:"🌾",art:"misc",cap:"大きな動きはない。"};
   const acts=S.actions.map((a,i)=>`<li class="act"><span class="k">${a.label}</span><span>${esc(a.text)}</span>
@@ -3058,7 +3100,7 @@ function mapTilePath(id){
   return pts.map((pt,i)=>(i?'L':'M')+pt[0].toFixed(1)+','+pt[1].toFixed(1)).join(' ')+' Z';
 }
 function renderMap(){
-  const svg=$("map");let out="";
+  const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}let out="";
   const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
     const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isSel=SEL===p.id;
@@ -3111,6 +3153,7 @@ function hideTip(){ $("tip").classList.remove("on"); }
 
 /* ---------- チャット ---------- */
 function openChatPicker(){
+  if(S&&S.phase==="overseas"){openOverseasChatPicker();return;}
   const grid=$("chat-picker-grid");
   grid.innerHTML=PREFS.map(p=>{
     const ruler=S.owner[p.id],state=ruler===p.id?"独立勢力":PREFS[ruler].name+"の勢力下";
@@ -3144,6 +3187,7 @@ function startChatWith(id){
   focusChat();
 }
 function renderChatHead(){
+  if(S&&S.phase==="overseas"){renderOverseasChatHead();return;}
   const el=$("chat-head");
   if(SEL===null){
     el.innerHTML=`<div class="dim" style="font-size:11.5px">「県を選ぶ」から会話相手を選んでください。</div><button class="btn sm chat-pick" onclick="openChatPicker()">県を選ぶ</button>`;
@@ -3158,6 +3202,7 @@ function renderChatHead(){
     <button class="btn sm chat-pick" onclick="openChatPicker()">県を選ぶ</button>`;
 }
 function renderChat(){
+  if(S&&S.phase==="overseas"){renderOverseasChat();return;}
   const el=$("chat-body");
   if(SEL===null){
     el.innerHTML=`<div class="dim" style="font-size:11.5px;padding:6px">「県を選ぶ」を押すと、47都道府県すべてと個別に会話を始められます。</div>`;
@@ -3180,6 +3225,120 @@ function renderChat(){
   }).join("")+
     `<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— ${dateStr(S.day)} ／ ${aiOn()?"外部AI（LLM）接続設定あり":"内蔵AI・意味解析"} —</div>`;
   el.scrollTop=el.scrollHeight;
+}
+
+
+/* ---------- 海外編の各国チャット ---------- */
+function overseasChatKey(id){return "overseas_"+String(id);}
+function ensureOverseasChat(id){
+ S.chat=S.chat||{};const key=overseasChatKey(id);
+ S.chat[key]=Array.isArray(S.chat[key])?S.chat[key]:[];
+ return S.chat[key];
+}
+function startOverseasChat(id){
+ const country=overseasCountry(id);if(!country)return;
+ S.overseas.selected=country.id;
+ const history=ensureOverseasChat(country.id);
+ if(!history.length)history.push({who:"them",day:S.day,text:"こんにちは。"+country.name+"の代表です。"+country.profile+" 今日はどんなお話でしょうか？"});
+ closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
+}
+function renderOverseasChatHead(){
+ const country=overseasCountry(S.overseas.selected),el=$("chat-head");
+ if(!country){el.innerHTML='<div class="dim">地図から話し相手の国を選んでください。</div>';return;}
+ el.innerHTML='<div class="sw" style="background:#66869a">'+country.flag+'</div>'+
+  '<div class="chat-identity"><div class="nm">'+esc(country.name)+'</div><div class="sub">'+(country.partner?"協力協定締結":"関係 "+Math.round(country.relation)+" ／ 影響力 "+Math.round(country.influence))+'</div></div>'+
+  '<button class="btn sm chat-pick" onclick="openChatPicker()">国を選ぶ</button>';
+}
+function renderOverseasChat(){
+ const el=$("chat-body"),country=overseasCountry(S.overseas.selected);
+ if(!country){el.innerHTML='<div class="dim">地図から国を選んでください。</div>';return;}
+ const history=ensureOverseasChat(country.id);
+ el.innerHTML=history.map(m=>{
+  if(m.who==="error"){
+   return '<div class="msg chat-error"><div class="who">AI返答エラー</div><div>'+esc(m.text)+'</div>'+
+    '<button class="btn sm" '+(m.retrying?"disabled":"")+' onclick="retryFailedOverseasChat(\''+country.id+'\',\''+esc(m.id)+'\')">'+
+    (m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
+  }
+  return '<div class="msg '+(m.who==="me"?"me":"")+'"><div class="who">'+(m.who==="me"?esc(playerLabel()):esc(country.name))+'</div>'+esc(m.text)+'</div>';
+ }).join("")+'<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— '+dateStr(S.day)+' ／ '+(aiOn()?"外部AI接続":"内蔵AI")+' —</div>';
+ el.scrollTop=el.scrollHeight;
+}
+function openOverseasChatPicker(){
+ const grid=$("chat-picker-grid"),title=$("m-chat-picker").querySelector("h2"),lead=$("m-chat-picker").querySelector(".lead");
+ if(title)title.textContent="会話する国を選択";
+ if(lead)lead.textContent="世界18か国の代表と個別に会話できます。地図から選ぶこともできます。";
+ grid.innerHTML=S.overseas.countries.map(country=>
+  '<button class="chat-pref-btn '+(S.overseas.selected===country.id?"chosen":"")+'" onclick="startOverseasChat(\''+country.id+'\')">'+
+  '<b>'+country.flag+" "+esc(country.name)+'</b><span>'+(country.partner?"協力協定締結":"関係 "+Math.round(country.relation))+
+  '</span><small>'+esc(country.profile)+'</small><em>会話を始める →</em></button>'
+ ).join("");
+ openModal("m-chat-picker");
+}
+async function overseasAIReply(country,history){
+ if(!aiOn())return localOverseasReply(country,history[history.length-1]?.text||"");
+ const cfg=aiCfg(),messages=[{
+  role:"system",
+  content:"あなたは"+country.name+"の代表者です。日本側の代表と自然な日本語で会話してください。堅苦しい定型文を避け、相手の話を受け止めて人間らしく答えます。国際協力、経済、文化、教育、外交について話します。軍事作戦や現実の攻撃手順は扱いません。返答は2〜5文程度です。国の特徴："+country.profile+" 現在の関係："+Math.round(country.relation)+"、影響力："+Math.round(country.influence)+"、協定："+(country.partner?"締結済":"未締結")
+ }];
+ messages.push(...history.slice(-10).filter(m=>m.who==="me"||m.who==="them").map(m=>({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,1400)})));
+ const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+  method:"POST",headers:aiRequestHeaders(cfg),
+  body:JSON.stringify({model:cfg.model,temperature:.65,max_tokens:420,messages:messages})
+ },20000);
+ let payload={};try{payload=await response.json();}catch(e){throw new Error("AIからJSON応答を受け取れませんでした。");}
+ if(!response.ok)throw new Error("HTTP "+response.status+" "+String(payload?.error?.message||"AI接続エラー"));
+ const answer=String(payload?.choices?.[0]?.message?.content||"").trim();
+ if(!answer)throw new Error("AIの返答が空でした。");
+ return answer.slice(0,1800);
+}
+function localOverseasReply(country,text){
+ if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "こんにちは。お話しできてうれしいです。"+country.name+"としても、日本との関係を大切にしたいと思っています。今日はどんなことを相談しましょうか？";
+ if(/同盟|協定|協力|手を組|連携/.test(text))return country.relation>=52&&country.influence>=18?"前向きに考えています。具体的な協力内容と、お互いに得られるものを確認してから正式に合意しましょう。":"提案ありがとうございます。興味はありますが、もう少し交流を重ねて、お互いの考えを知ってから決めたいです。";
+ if(/交易|貿易|取引/.test(text))return "交易の話ですね。お互いに利益がある形なら歓迎します。どの分野から始めるのがよいか、一緒に考えましょう。";
+ if(/文化|教育|交流/.test(text))return "文化や教育の交流は、とても良いきっかけになると思います。学生や地域の人たちが互いを知る機会を増やしていきたいですね。";
+ if(/投資|援助|支援/.test(text))return "支援を検討してくださるのですね。ありがとうございます。必要な分野と、長く続けられる仕組みを相談したいです。";
+ return "なるほど、そういう考えなのですね。"+country.name+"にも事情や希望がありますが、まずはあなたの考えをもう少し聞かせてもらえますか？";
+}
+function sendOverseasChat(){
+ const input=$("chat-input"),text=input.value.trim();if(!text||S.over)return;
+ const country=overseasCountry(S.overseas.selected);if(!country){toast("地図から会話相手の国を選んでください。");return;}
+ const history=ensureOverseasChat(country.id),user={who:"me",id:"overseas_user_"+Date.now().toString(36),text:text,day:S.day};
+ history.push(user);input.value="";renderOverseasChat();
+ const body=$("chat-body"),typing=document.createElement("div");typing.className="typing";typing.textContent="相手国の代表が返答を考えています…";body.appendChild(typing);
+ Promise.resolve(overseasAIReply(country,history)).then(answer=>{
+  history.push({who:"them",text:answer,day:S.day});
+  if(/協力|交流|合意|前向き/.test(answer)){country.relation=clamp(country.relation+2,-100,100);country.influence=clamp(country.influence+1,0,100);}
+  save();renderOverseasChatHead();renderOverseasChat();
+ }).catch(error=>{
+  history.push({who:"error",id:"overseas_error_"+Date.now().toString(36),retryForId:user.id,
+   text:"AIの返答に失敗しました。再試行できます。\n原因："+String(error?.message||error).slice(0,200),day:S.day,retrying:false});
+  save();renderOverseasChat();
+ }).finally(()=>typing.remove());
+}
+async function retryFailedOverseasChat(countryId,errorId){
+ const country=overseasCountry(countryId);if(!country)return;
+ const history=ensureOverseasChat(country.id),index=history.findIndex(m=>m.who==="error"&&m.id===errorId);
+ if(index<0)return;
+ const errorEntry=history[index],user=history.find(m=>m.who==="me"&&m.id===errorEntry.retryForId);
+ if(!user){toast("元の発言が見つかりません。");return;}
+ if(errorEntry.retrying)return;
+ errorEntry.retrying=true;renderOverseasChat();
+ try{
+  const answer=await overseasAIReply(country,history.slice(0,index).concat([user]));
+  history[index]={who:"them",text:answer,day:S.day};save();renderOverseasChatHead();renderOverseasChat();
+ }catch(error){
+  errorEntry.retrying=false;errorEntry.text="再試行に失敗しました。もう一度試せます。\n原因："+String(error?.message||error).slice(0,200);
+  save();renderOverseasChat();
+ }
+}
+function openOverseasStats(){
+ ensureOverseasState();const partners=overseasPartners().length;
+ $("stats-body").innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px"><b>協力国 '+partners+'/'+OVERSEAS_GOAL+'</b><b>国際予算 '+S.overseas.funds+'億</b></div>'+
+ '<table class="st"><thead><tr><th>国</th><th>関係</th><th>影響力</th><th>経済</th><th>状態</th></tr></thead><tbody>'+
+ S.overseas.countries.slice().sort((a,b)=>Number(b.partner)-Number(a.partner)||b.relation-a.relation).map(c=>
+  '<tr><td>'+c.flag+' <b>'+esc(c.name)+'</b></td><td class="num">'+Math.round(c.relation)+'</td><td class="num">'+Math.round(c.influence)+'</td><td class="num">'+Math.round(c.economy)+'</td><td>'+(c.partner?"協定締結":"交渉中")+'</td></tr>'
+ ).join("")+'</tbody></table><div class="dim" style="font-size:10.5px;margin-top:10px">世界18か国のうち12か国と協力協定を結ぶと海外編クリアです。</div>';
+ openModal("m-stats");
 }
 
 /* ---------- モーダル ---------- */
@@ -3255,6 +3414,7 @@ function openBackIssues(){
 }
 
 function openStats(){
+  if(S&&S.phase==="overseas"){openOverseasStats();return;}
   const bl=blocs();
   const mine=bl.find(b=>b.owner===S.player)||{tiles:playerTiles().length,mil:0,eco:0,power:1};
   const maxP=Math.max(...bl.map(b=>b.power),1);
@@ -3803,6 +3963,9 @@ function startVoice(target){
       save();
     }
     ensureWorldAIState();
+    if(!S.phase)S.phase="japan";
+    if(S.phase==="overseas")ensureOverseasState();
+    else if(S.owner.every(owner=>owner===S.player)&&(!S.over||S.over.title==="統一")){S.over=null;startOverseasPhase();}
     $("btn-resume").style.display="";
   }else{
     if(saved&&saved.over){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
