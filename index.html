@@ -1083,10 +1083,15 @@ function resolveAction(text){
   }
   else if(main==="ally"){
     const tgt=places[0]?places[0].id:null;
-    if(tgt===null||tgt===S.player){msg="同盟を提案する相手の県名を指定してください。";}
+    if(tgt===null){
+      msg="同盟先の県名を読み取れませんでした。「青森と同盟を組む」のように県名を指定してください。";
+    }
+    else if(tgt===S.player||S.owner[tgt]===S.player){
+      msg=PREFS[tgt].name+"はあなた自身の操作県（自陣営）です。自分の県とは同盟を結べないため、別の県を指定してください。";
+    }
     else{
       const leader=S.owner[tgt],trait=PREFS[leader].tr;
-      if(leader===S.player){msg="その県はすでに自陣営に属しています。";}
+      if(leader===S.player){msg=PREFS[tgt].name+"はすでにあなたの自陣営に属しています。別の県を指定してください。";}
       else if(S.ally[leader]){msg=PREFS[leader].name+"とは、すでに同盟を結んでいます。";}
       else{
         const chance=trait==="loyal"?.82:trait==="cautious"?.46:trait==="aggressive"?.38:.64;
