@@ -662,7 +662,7 @@ const V={
   sabo:["小賢しい真似を。","我が領に手を入れたな。","返り血を覚悟しろ。"],
   threat:["脅しで動く兵などおらぬ。","その口を閉じろ。話はそれからだ。","戦いたいならいつでも受けて立つ。"],
   demand:["代わりに兵糧千石を寄越せ。","ならば前線の指揮はこちらに預ける。","見返りとして、国境の通行を自由にさせろ。"],
-  close:["返事を待つ。","期限は三日。","覚悟を決めて答えよ。"]},
+  close:["返事を待つ。","回答を急がせはしない。","覚悟を決めて答えよ。"]},
  cautious:{hi:["穏やかな話は好ましい。","それなら話が進む。"],mid:["ふむ、続けて。","慎重に伺いたい。"],lo:["その話の根拠は?","担保はどこにある。"],
   win:["計算通りとは言わぬが、悪くない。","損害は想定内だ。次はもっと安く済ませる。"],
   lose:["深追いはせぬ。ここで引く。","読みが甘かった。兵力を立て直す。"],
@@ -779,7 +779,7 @@ function newGame(playerId,difficulty="normal"){
  S.scenes=[{t:"新しい世界の始まり",e:"🌅",art:"misc",cap:p.name+"をプレイヤーの拠点として、47都道府県のAI世界が動き始めた。"}];
  pushNews(buildOpeningNews(p));
  S.log.push({day:0,turn:1,txt:"<b>"+p.name+"</b>を中心に、47都道府県の自律シミュレーションが始まった。"});
- S.aiLog.unshift({turn:1,text:"難易度："+difficultyConfig().label+"。47県すべてに独立した目標・記憶・外交関係を設定。"});
+ S.aiLog.unshift({turn:1,text:"難易度："+difficultyConfig().label+"。47県すべてに独立した目標・記憶・政策方針を設定。"});
  save();
 }
 
@@ -971,7 +971,7 @@ function resolveAction(text){
       S.mil[tgt]=Math.max(20,S.mil[tgt]-5);
       const flip=Math.random()<0.22 && S.mil[tgt]<40;
       if(flip) S.owner[tgt]=S.player;
-      msg=`${byId(tgt).name}の内情が揺らいだ。兵力-5、関係${S.rel[tgt]}。${flip?"内通者が門を開け、同県は離反した。":""}`;
+      msg=`${byId(tgt).name}の内情が揺らいだ。兵力-5。${flip?"内通者が門を開け、同県は離反した。":""}`;
       ev.push({k:"sabotage",cap:`${byId(tgt).name}で内紛、兵力低下`,e:"🕵",art:"politics",
         body:`${P.name}の工作員が${byId(tgt).name}の内部を切り崩した。${flip?"同県は${P.name}側に転じた。":"動揺が広がっている。"}`});
     }
@@ -1288,8 +1288,7 @@ async function aiPhase(ev){
  targets.sort((a,b)=>b.b.power-a.b.power);
  targets.slice(0,cfg.attackLimit).forEach(({b,edges})=>{
   const edge=pick(edges),tgt=edge.to;
-  if(S.owner[tgt]===S.player&&S.ally[b.owner]&&S.rel[b.owner]>-40)return;
-  if(S.owner[tgt]===S.player&&S.rel[b.owner]>25)return;
+  if(S.owner[tgt]===S.player&&S.ally[b.owner])return;
   const atk=(S.mil[tgt]*.4+(b.mil/b.tiles.length)*.42+rnd(0,14))*cfg.aiMilitary;
   let def=S.mil[tgt]*.6+rnd(0,14);if(S.owner[tgt]===S.player)def+=(S.defBoost||0);
   if(atk>def){
@@ -1917,9 +1916,9 @@ function openHelp(){
   <h3 style="font-size:12.5px;margin:14px 0 5px">2. 解釈される意図</h3>
   <table class="st"><thead><tr><th>例</th><th>解釈</th><th>効果</th></tr></thead><tbody>
   <tr><td>〜へ侵攻／攻略</td><td>攻撃</td><td>隣接県のみ。資金6億。勝てば領土化</td></tr>
-  <tr><td>〜と同盟／手を組む</td><td>同盟</td><td>関係10以上で成立。以後攻撃されにくい</td></tr>
-  <tr><td>〜と交易／港を開く</td><td>交易</td><td>資金獲得・関係改善</td></tr>
-  <tr><td>〜で工作／内通</td><td>工作</td><td>相手兵力-5、関係悪化。条件次第で離反</td></tr>
+  <tr><td>〜と同盟／手を組む</td><td>同盟</td><td>相手の性格・状況をもとに受諾を判断。成立後は攻撃されにくい</td></tr>
+  <tr><td>〜と交易／港を開く</td><td>交易</td><td>資金を獲得</td></tr>
+  <tr><td>〜で工作／内通</td><td>工作</td><td>相手兵力-5。条件次第で離反</td></tr>
   <tr><td>徴兵／兵力増強</td><td>徴兵</td><td>兵力増、資金-8億</td></tr>
   <tr><td>国境を固める</td><td>防衛</td><td>民心+6、被侵攻に強い</td></tr>
   </tbody></table>
