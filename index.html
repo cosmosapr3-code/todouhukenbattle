@@ -1628,7 +1628,10 @@ function sendChat(){
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
     c.push({who:"them",text:r.text,day:S.day});
-    if(r.fallback)toast("外部AIに接続できず、内蔵AIで代答しました。"+(r.error?" 原因："+r.error:"")+" 設定の「AI接続テスト」で確認できます。");
+    if(r.fallback){
+      const localUsed=r.error==="外部AIが無効です";
+      toast(localUsed?"外部AIは無効のため、内蔵AIで応答しました。":"外部AIの返答を取得できませんでした。"+(r.error?" 原因："+r.error:"")+" 設定の「AI接続テスト」で確認できます。");
+    }
     renderChat(); save();
   }).catch(err=>{
     console.error("chat processing failed",err);
