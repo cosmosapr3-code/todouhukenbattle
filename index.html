@@ -1068,10 +1068,11 @@ function logAIDiplomacy(a,b,line,kind="diplomacy"){
  S.aiLog.unshift({turn:S.turn,text:textLine,kind:kind});if(S.aiLog.length>140)S.aiLog.length=140;
  S.log.push({day:S.day,turn:S.turn,txt:esc(textLine)});return textLine;
 }
-function localAutonomousPhase(ev){
+function localAutonomousPhase(ev,skipIds){
  ensureWorldAIState();const cfg=difficultyConfig();
  const active=[...new Set(S.owner)].filter(id=>id!==S.player);
  for(const id of active){
+  if(skipIds&&skipIds.has(id))continue;
   const p=PREFS[id],tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0);
   if(!tiles.length)continue;
   const borders=neighboringAIBlocs(id);
@@ -1192,7 +1193,7 @@ async function externalWorldAIDecisions(ev){
   seen.add(id);
   const p=PREFS[id],tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0);
   if(!tiles.length)continue;
-  const near=neighboringAIBlocs(id),targetId=Number.isInteger(Number(d.target))?Number(d.target):null;
+  const near=neighboringAIBlocs(id),targetId=(d.target!==null&&d.target!==undefined&&d.target!==""&&Number.isInteger(Number(d.target)))?Number(d.target):null;
   const target=near.find(n=>n.owner===targetId)||null;
   const weakest=tiles.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
   const reason=String(d.reason||"現在の情勢と長期目標を比較して判断。").slice(0,180);
@@ -1233,13 +1234,13 @@ async function externalWorldAIDecisions(ev){
   rememberAIDecision(id,reason);
   if(Math.random()<.24)ev.push({k:"worldAI",cap:p.name+"のAI判断："+reason,e:"🧠",art:"politics",body:p.name+"は"+S.aiPolicies[id]+"を選択。"});
  }
- return seen.size>0;
+ return seen;
 }
 async function aiAutonomousPhase(ev){
  if(aiOn()){
   try{
-   const used=await externalWorldAIDecisions(ev);
-   if(used)return;
+   const processed=await externalWorldAIDecisions(ev);
+   if(processed&&processed.size){localAutonomousPhase(ev,processed);return;}
   }catch(err){
    console.warn("external world AI fallback",err);
    S.aiLog.unshift({turn:S.turn,text:"外部AIに接続できなかったため、このターンは内蔵AIへ切り替え。"});
@@ -1916,7 +1917,7 @@ function renderWorldStatus(){
  const pacts=S.aiPacts.reduce((n,row,i)=>n+row.reduce((m,v,j)=>m+(j>i&&v?1:0),0),0);
  const avgTrust=Math.round(S.aiTrust.reduce((a,v)=>a+v,0)/47);
  const recent=(S.aiLog||[]).slice(0,12);
- const rows=leaders.map(b=>'<div class="world-agent-row"><b>'+PREFS[b.owner].name+'</b><span>'+TR_NAME[PREFS[b.owner].tr]+'</span><span>'+esc(S.aiPolicies[b.owner]||"方針を検討中")+'</span><span>'+b.tiles.length+'県</span></div>').join("");
+ const rows=leaders.map(b=>{const id=b.owner,mem=(S.aiMemory[id]||[])[0];return '<div class="world-agent-row" title="'+esc(S.aiGoals[id]||"")+'"><b>'+PREFS[id].name+'</b><span>'+TR_NAME[PREFS[id].tr]+'</span><span>'+esc(S.aiPolicies[id]||"方針を検討中")+(mem?'<small style="display:block;color:#8c7b60">'+esc(mem.text)+'</small>':"")+'</span><span>'+b.tiles.length+'県</span></div>';}).join("");
  const events=recent.map(x=>'<div class="world-event">第'+x.turn+'ターン　'+esc(x.text)+'</div>').join("")||"<span class='dim'>世界の動きはまだありません。</span>";
  $("world-status-body").innerHTML=
   '<div class="world-status-grid"><div class="world-status-stat"><span class="dim">稼働中の勢力</span><b>'+leaders.length+' / 47</b></div>'+
