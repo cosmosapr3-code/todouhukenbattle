@@ -19,15 +19,15 @@
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
-const BUILD_VERSION = "2026-12-02-full-rewrite-4-fast-timeouts";
-const MODEL = "@cf/zai-org/glm-4.7-flash";
+const BUILD_VERSION = "2026-12-02-gemma-fast-reject-busy-1";
+const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 const MAX_BODY_BYTES = 160 * 1024;
 const MAX_MESSAGES = 24;
 const MAX_MESSAGE_CHARS = 50000;
 const MAX_TOTAL_CHARS = 120000;
 const MAX_OUTPUT_TOKENS = 1200;
-const AI_GENERATION_TIMEOUT_MS = 23000;
+const AI_GENERATION_TIMEOUT_MS = 18000;
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const RATE_WINDOW_MS = 60 * 1000;
@@ -313,7 +313,6 @@ async function runAI(messages, maxTokens, temperature, env) {
     messages: messages,
     max_completion_tokens: maxTokens,
     temperature: temperature,
-    reasoning_effort: null,
     chat_template_kwargs: {
       enable_thinking: false,
       clear_thinking: true
@@ -327,13 +326,13 @@ async function runAI(messages, maxTokens, temperature, env) {
   try {
     const timeout = new Promise(function (_, reject) {
       timeoutId = setTimeout(function () {
-        const error = new Error("Workers AIの生成が23秒以内に完了しませんでした。");
+        const error = new Error("Workers AIの生成が18秒以内に完了しませんでした。");
         error.status = 504;
         reject(error);
       }, AI_GENERATION_TIMEOUT_MS);
     });
     result = await Promise.race([
-      env.AI.run(MODEL, input),
+      env.AI.run(MODEL, input, { rejectIfBusy: true }),
       timeout
     ]);
   } catch (error) {
@@ -348,6 +347,9 @@ async function runAI(messages, maxTokens, temperature, env) {
       lower.includes("rate limit") ||
       lower.includes("too many") ||
       lower.includes("exceeded") ||
+      lower.includes("capacity") ||
+      lower.includes("busy") ||
+      lower.includes("3040") ||
       lower.includes("429")
     ) {
       wrapped.status = 429;
@@ -452,11 +454,11 @@ async function handleChat(request, env) {
     const status = Number(error && error.status) || 502;
     const message =
       status === 429
-        ? "Workers AIの利用上限またはレート制限に達しました。"
+        ? "Workers AIが混雑中、または利用回数の上限に達しています。少し待ってからもう一度試してください。"
         : status === 503
           ? "Workers AI Bindingまたはモデルを利用できません。Cloudflareの設定を確認してください。"
           : status === 504
-            ? "Workers AIの返答生成が23秒でタイムアウトしました。短い内容でもう一度試してください。"
+            ? "Workers AIの返答生成が18秒でタイムアウトしました。モデルの混雑状況を確認してください。"
             : "Workers AIの生成に失敗しました。";
 
     return errorResponse(
@@ -481,7 +483,7 @@ async function runConnectionTest(env) {
     }
   ];
 
-  const answer = await runAI(messages, 64, 0, env);
+  const answer = await runAI(messages, 32, 0, env);
   return answer;
 }
 
