@@ -1623,7 +1623,7 @@ function sendChat(){
   c.push({who:"me",text:txt,day:S.day});
   inp.value=""; renderChat();
   const body=document.getElementById("chat-body");
-  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大22秒）"; body.appendChild(tp);
+  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大28秒）"; body.appendChild(tp);
   body.scrollTop=body.scrollHeight;
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
@@ -1828,7 +1828,7 @@ function fetchAIWithTimeout(url,options,timeoutMs){
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id),p=PREFS[id];
   const sys=[
-    "あなたは都道府県バトルロワイヤル世界の"+p.name+"の代表者です。性格は"+TR_NAME[id]+"（"+TR_DESC[id]+"）。地域の特徴は"+p.f+"。",
+    "あなたは都道府県バトルロワイヤル世界の"+p.name+"の代表者です。性格は"+TR_NAME[p.tr]+"（"+TR_DESC[p.tr]+"）。地域の特徴は"+p.f+"。",
     "ゲームの外から説明せず、目の前の相手と話すように自然な日本語で会話してください。役所の文書、問い合わせ窓口、議事録のような硬い口調や、毎回同じ定型文は禁止です。丁寧さは保ちつつ、驚き・迷い・冗談・感情も話題に合う範囲で自然に出してください。",
     "相手の発言を最初から最後まで読み、県名・人名・数字・提案内容・条件・質問に具体的に答えてください。質問には答えを先に返し、何でも質問で返さないでください。挨拶には挨拶として応じ、自己紹介には相手の名乗りに反応してください。",
     "外交提案では、何を申し出たか、条件、実行する順番を正確に理解し、賛成・反対・条件付き賛成を明確にしてください。『兵力を送る。届いたら同盟』なら、兵力の提供と到着後の同盟という順番を両方理解し、口約束だと決めつけずに答えてください。相手が提示していない第三者の話を勝手に持ち出さないでください。",
@@ -1856,9 +1856,9 @@ async function aiReply(id,txt,history=[]){
         max_tokens:420,
         messages:messages
       })
-    },22000);
+    },28000);
   }catch(err){
-    if(err&&err.name==="AbortError")throw new Error("AIの応答が22秒以内に返りませんでした。Workerの生成処理が遅延しています。");
+    if(err&&err.name==="AbortError")throw new Error("AIの応答が28秒以内に返りませんでした。Workerの生成処理が遅延しています。");
     throw err;
   }
   let payload={};
