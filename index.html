@@ -1337,6 +1337,10 @@ function showAllianceMeeting(groupId,meetingId){
  renderAllianceGroupManager();
  const body=$("alliance-meeting-transcript");
  if(body)body.innerHTML=allianceMeetingTranscript(meeting);
+ const pending=getAllianceMeetingPending(meeting);
+ if(body&&pending.length){
+  body.innerHTML+='<button class="btn sm" style="margin-top:8px" onclick="resumeAllianceGroupMeeting(\''+esc(group.id)+'\',\''+esc(meeting.id)+'\')">未発言の県から会議を再開（残り'+pending.length+'県）</button>';
+ }
  const progress=$("alliance-meeting-progress");
  if(progress)progress.textContent=meeting.status==="complete"?"会議終了":meeting.speeches.length+"県が発言済み";
 }
@@ -1407,6 +1411,45 @@ function updateAllianceMeetingDisplay(meeting){
  if(transcript)transcript.innerHTML=allianceMeetingTranscript(meeting);
  save();
 }
+function getAllianceMeetingPending(meeting){
+ const spoken=new Set((meeting.speeches||[]).map(s=>s.speakerId));
+ return (meeting.expectedMembers||[]).filter(id=>!spoken.has(id));
+}
+async function resumeAllianceGroupMeeting(groupId,meetingId){
+ const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
+ const meeting=group?.meetings?.find(m=>m.id===String(meetingId));
+ if(!group||!meeting||group.meetingBusy)return;
+ const pending=getAllianceMeetingPending(meeting);
+ if(!pending.length){meeting.status="complete";save();showAllianceMeeting(groupId,meetingId);return;}
+ group.meetingBusy=true;meeting.status="running";save();
+ const button=$("alliance-meeting-start");if(button)button.disabled=true;
+ const allMembers=meeting.expectedMembers.map(allianceMeetingMember);
+ try{
+  for(let i=0;i<pending.length;i+=5){
+   const batch=pending.slice(i,i+5);
+   let normalized;
+   try{normalized=await generateAllianceMeetingBatch(group,meeting,batch,allMembers);}
+   catch(error){
+    console.warn("Meeting resume AI batch failed; local continuation used",error);
+    normalized=normalizeAllianceMeetingSpeeches(batch,[],meeting,allMembers);
+    meeting.lastError=String(error?.message||error);
+   }
+   const spoken=new Set(meeting.speeches.map(s=>s.speakerId));
+   normalized.forEach(s=>{if(!spoken.has(s.speakerId)){meeting.speeches.push(s);spoken.add(s.speakerId);}});
+   updateAllianceMeetingDisplay(meeting);
+  }
+  meeting.status="complete";meeting.completedAt=Date.now();delete meeting.lastError;
+  toast("未発言の県がすべて発言し、会議が完了しました。");
+ }catch(error){
+  meeting.status="incomplete";meeting.lastError=String(error?.message||error);
+  toast("会議の再開に失敗しました。記録は残っています。");
+ }finally{
+  const liveGroup=ensureAllianceGroups().find(g=>g.id===String(groupId));
+  if(liveGroup)liveGroup.meetingBusy=false;
+  save();if(button)button.disabled=false;
+  showAllianceMeeting(groupId,meetingId);
+ }
+}
 async function startAllianceGroupMeeting(groupId){
  const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
  if(!group||group.meetingBusy)return;
@@ -1440,7 +1483,9 @@ async function startAllianceGroupMeeting(groupId){
   meeting.status="incomplete";meeting.lastError=String(error?.message||error);save();
   updateAllianceMeetingDisplay(meeting);toast("会議を完了できませんでした。記録は保存されています。");
  }finally{
-  group.meetingBusy=false;save();if(button)button.disabled=false;
+  const liveGroup=ensureAllianceGroups().find(g=>g.id===String(groupId));
+  if(liveGroup)liveGroup.meetingBusy=false;
+  save();if(button)button.disabled=false;
  }
 }
 /* ================= 同盟グループ会議ここまで ================= */
@@ -3332,6 +3377,11 @@ function startVoice(target){
   if(saved&&!saved.over){
     S=saved;SEL=Number.isInteger(S.player)?S.player:0;
     S.allianceGroups=Array.isArray(S.allianceGroups)?S.allianceGroups:[];
+    S.allianceGroups.forEach(g=>{
+      if(!g)return;
+      g.meetingBusy=false;
+      (g.meetings||[]).forEach(m=>{if(m.status==="running")m.status="incomplete";});
+    });
     if(!S.rel)S.rel=PREFS.map(()=>0);
     S.ally=S.ally||PREFS.map(()=>false);
     S.actions=S.actions||[];S.turnReport=S.turnReport||null;S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
