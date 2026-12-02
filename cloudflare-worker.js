@@ -1,127 +1,236 @@
 /*
- * 都道府県バトルロワイヤル - Cloudflare Workers AI 中継 Worker
+ * 都道府県バトルロワイヤル
+ * Cloudflare Workers AI 中継 Worker - 全置換版
  *
- * 必須設定:
- *   Workers AI binding の Variable name を AI にする
+ * Cloudflare側の必須設定:
+ *   Workers AI binding を追加
+ *   Variable name: AI
  *
- * 公開URL:
- *   GET  /          Worker状態
- *   GET  /health    AI binding状態
- *   GET  /v1        API情報
- *   POST /v1/chat/completions
+ * ゲーム側の接続先:
+ *   https://todouhukenbattle-ai.little-leaf-45b9.workers.dev/v1
  *
- * ゲーム側の設定:
- *   https://todouhukenbattle-ai.<your-subdomain>.workers.dev/v1
+ * ゲームは上記URLに /chat/completions を付けてPOSTします。
+ * このWorkerは /v1/chat/completions と /chat/completions の両方に対応します。
  *
- * APIキーは不要。AIモデルはCloudflare Workers AI側で実行する。
+ * 重要:
+ *   - GLM-4.7-FlashをWorkers AI bindingから直接実行します。
+ *   - JSON modeは強制しません。ゲーム側のsystem promptに従ってJSON本文を生成します。
+ *   - 外部AIが失敗した場合、定型文に偽装せずHTTPエラーを返します。
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
+const BUILD_VERSION = "2026-12-02-full-rewrite-3";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
-const WORKER_BUILD = "2026-12-02-thinking-disabled";
 
-/*
- * ゲームを公開している場所のOrigin。
- * GitHub PagesのURLが変わった場合は、ここに正確なOriginを追加する。
- * file:// から直接HTMLを開いた場合のOrigin nullも許可する。
- */
-const ALLOWED_ORIGINS = new Set([
-  "https://cosmosapr3-code.github.io",
-  "null"
-]);
-
-const MAX_BODY_BYTES = 128 * 1024;
-const MAX_MESSAGES = 18;
+const MAX_BODY_BYTES = 160 * 1024;
+const MAX_MESSAGES = 24;
 const MAX_MESSAGE_CHARS = 50000;
-const MAX_TOTAL_CHARS = 100000;
-const MAX_OUTPUT_TOKENS = 5000;
+const MAX_TOTAL_CHARS = 120000;
+const MAX_OUTPUT_TOKENS = 4096;
 
-/*
- * 簡易レート制限。
- * Workerインスタンスごとの制限なので、厳密な全世界共通制限ではない。
- * AI_LIMITER bindingが追加されている場合は、そちらの制限も適用する。
- */
-const RATE_LIMIT = 30;
+const RATE_LIMIT_PER_MINUTE = 30;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_BUCKETS = new Map();
 
-function normalizeOrigin(origin) {
-  const value = String(origin || "").trim();
-  if (value === "null") return "null";
-  if (!value) return "";
-  try {
-    return new URL(value).origin;
-  } catch (error) {
-    return value.replace(/\/+$/, "");
-  }
-}
+/* ---------- 共通レスポンス ---------- */
 
-function isAllowedOrigin(origin) {
-  const value=normalizeOrigin(origin);
-  if(!value)return false;
-  if(value==="null")return true;
-  try{
-    const parsed=new URL(value);
-    // GitHub Pagesだけに固定せず、HTTPSの公開ゲームOriginを許可する。
-    return parsed.protocol==="https:" || parsed.protocol==="http:";
-  }catch(error){return false;}
-}
-
-function corsHeaders(origin) {
-  const headers = {
-    "Vary": "Origin",
+function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Max-Age": "86400",
+    "Access-Control-Expose-Headers": "Retry-After, X-Worker-Version, X-AI-Model",
     "Cache-Control": "no-store"
   };
-
-  if (isAllowedOrigin(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
-    headers["Access-Control-Max-Age"] = "86400";
-  }
-
-  return headers;
 }
 
-function jsonResponse(data, status, origin, extraHeaders) {
-  const headers = new Headers(corsHeaders(origin));
+function jsonResponse(data, status) {
+  const headers = new Headers(corsHeaders());
   headers.set("Content-Type", "application/json; charset=utf-8");
-
-  if (extraHeaders && typeof extraHeaders === "object") {
-    for (const [key, value] of Object.entries(extraHeaders)) {
-      headers.set(key, String(value));
-    }
-  }
+  headers.set("X-Worker-Version", BUILD_VERSION);
+  headers.set("X-AI-Model", MODEL);
 
   return new Response(JSON.stringify(data), {
     status: status || 200,
-    headers: headers
+    headers
   });
 }
 
-function errorResponse(message, status, origin, detail) {
+function errorResponse(message, status, detail) {
   const error = {
-    error: {
-      message: String(message || "処理に失敗しました。"),
-      type: "worker_error"
-    }
+    message: String(message || "処理に失敗しました。"),
+    type: "worker_error"
   };
 
   if (detail) {
-    error.error.detail = String(detail).slice(0, 400);
+    error.detail = String(detail).slice(0, 1000);
   }
 
-  return jsonResponse(error, status || 400, origin);
+  return jsonResponse({ error: error }, status || 500);
 }
 
-function getRateLimitKey(request) {
-  return request.headers.get("CF-Connecting-IP") || "unknown";
+function getErrorMessage(error) {
+  if (error && typeof error.message === "string") return error.message;
+  return String(error || "unknown error");
 }
 
+/* ---------- AI Binding ---------- */
+
+function hasAI(env) {
+  return !!(env && env.AI && typeof env.AI.run === "function");
+}
+
+/*
+ * Workers AIの返却形式がモデルやランタイムで多少異なっても
+ * 文章部分を取り出せるようにする。
+ */
+function extractAIText(value, depth) {
+  const level = depth || 0;
+  if (level > 8 || value == null) return "";
+
+  if (typeof value === "string") return value.trim();
+
+  if (Array.isArray(value)) {
+    return value
+      .map(function (item) {
+        return extractAIText(item, level + 1);
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  if (typeof value !== "object") return "";
+
+  const preferredKeys = [
+    "response",
+    "output_text",
+    "generated_text",
+    "text",
+    "content"
+  ];
+
+  for (const key of preferredKeys) {
+    if (value[key] !== undefined && value[key] !== null) {
+      const found = extractAIText(value[key], level + 1);
+      if (found) return found;
+    }
+  }
+
+  if (Array.isArray(value.choices)) {
+    for (const choice of value.choices) {
+      if (!choice || typeof choice !== "object") continue;
+
+      const message = choice.message || choice.delta;
+      if (message) {
+        const found = extractAIText(message.content, level + 1);
+        if (found) return found;
+      }
+
+      const choiceText = extractAIText(choice.text, level + 1);
+      if (choiceText) return choiceText;
+    }
+  }
+
+  for (const key of ["result", "output", "data", "message"]) {
+    if (value[key] !== undefined && value[key] !== null) {
+      const found = extractAIText(value[key], level + 1);
+      if (found) return found;
+    }
+  }
+
+  return "";
+}
+
+function describeAIResult(value) {
+  if (value == null) return "Workers AIの返却値がnullです。";
+  if (typeof value !== "object") {
+    return "Workers AIの返却型: " + typeof value;
+  }
+
+  const keys = Object.keys(value).slice(0, 30);
+  return "Workers AIの返却キー: " + keys.join(", ");
+}
+
+/* ---------- リクエスト検証 ---------- */
+
+async function readJsonBody(request) {
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    throw new Error("リクエスト本文が大きすぎます。");
+  }
+
+  const raw = await request.text();
+  const byteLength = new TextEncoder().encode(raw).byteLength;
+
+  if (byteLength > MAX_BODY_BYTES) {
+    throw new Error("リクエスト本文が大きすぎます。");
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new Error("JSON形式が正しくありません。");
+  }
+}
+
+function normalizeMessages(input) {
+  if (!Array.isArray(input)) {
+    throw new Error("messagesは配列で指定してください。");
+  }
+
+  if (input.length < 1 || input.length > MAX_MESSAGES) {
+    throw new Error("messagesは1〜" + MAX_MESSAGES + "件で指定してください。");
+  }
+
+  const allowedRoles = new Set(["system", "user", "assistant"]);
+  const output = [];
+  let totalLength = 0;
+
+  for (let i = 0; i < input.length; i++) {
+    const item = input[i];
+
+    if (!item || typeof item !== "object") {
+      throw new Error("messages[" + i + "]の形式が正しくありません。");
+    }
+
+    if (!allowedRoles.has(item.role)) {
+      throw new Error("messages[" + i + "]のroleが正しくありません。");
+    }
+
+    if (typeof item.content !== "string" || !item.content.trim()) {
+      throw new Error("messages[" + i + "]のcontentが空です。");
+    }
+
+    if (item.content.length > MAX_MESSAGE_CHARS) {
+      throw new Error("1件のメッセージが長すぎます。");
+    }
+
+    totalLength += item.content.length;
+    output.push({
+      role: item.role,
+      content: item.content
+    });
+  }
+
+  if (totalLength > MAX_TOTAL_CHARS) {
+    throw new Error("会話履歴が長すぎます。");
+  }
+
+  return output;
+}
+
+/* ---------- 簡易レート制限 ---------- */
+
+/*
+ * このMapによる制限はWorkerインスタンス単位です。
+ * 全インスタンス共通の上限が必要な場合はCloudflare Rate Limiting bindingも追加してください。
+ */
 function checkLocalRateLimit(request) {
   const now = Date.now();
-  const key = getRateLimitKey(request);
-  let bucket = RATE_BUCKETS.get(key);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  let bucket = RATE_BUCKETS.get(ip);
 
   if (!bucket || now >= bucket.resetAt) {
     bucket = {
@@ -131,150 +240,51 @@ function checkLocalRateLimit(request) {
   }
 
   bucket.count += 1;
-  RATE_BUCKETS.set(key, bucket);
+  RATE_BUCKETS.set(ip, bucket);
 
   if (RATE_BUCKETS.size > 3000) {
-    for (const [oldKey, oldBucket] of RATE_BUCKETS.entries()) {
-      if (now >= oldBucket.resetAt) {
-        RATE_BUCKETS.delete(oldKey);
-      }
+    for (const entry of RATE_BUCKETS.entries()) {
+      if (now >= entry[1].resetAt) RATE_BUCKETS.delete(entry[0]);
     }
   }
 
   return {
-    allowed: bucket.count <= RATE_LIMIT,
+    allowed: bucket.count <= RATE_LIMIT_PER_MINUTE,
+    remaining: Math.max(0, RATE_LIMIT_PER_MINUTE - bucket.count),
     retryAfter: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
   };
 }
 
-async function checkOptionalCloudflareRateLimit(request, env) {
-  if (!env.AI_LIMITER || typeof env.AI_LIMITER.limit !== "function") {
+async function checkOptionalRateLimit(request, env) {
+  if (!env || !env.AI_LIMITER || typeof env.AI_LIMITER.limit !== "function") {
     return { allowed: true };
   }
 
   try {
     const result = await env.AI_LIMITER.limit({
-      key: getRateLimitKey(request)
+      key: request.headers.get("CF-Connecting-IP") || "unknown"
     });
-
-    return {
-      allowed: !!result.success
-    };
+    return { allowed: !!result.success };
   } catch (error) {
-    /*
-     * AI_LIMITERを設定していない場合や、一時的に失敗した場合は
-     * 内蔵の簡易レート制限を継続する。
-     */
+    // 任意のAI_LIMITER bindingが一時的に失敗しても内蔵制限で継続する。
     return { allowed: true };
   }
 }
 
-function extractText(result, depth) {
-  depth=depth||0;
-  if(depth>6||result==null)return "";
-  if(typeof result==="string")return result.trim();
-  if(Array.isArray(result))return result.map(x=>extractText(x,depth+1)).filter(Boolean).join("\\n");
-  if(typeof result!=="object")return "";
-  for(const key of ["response","output_text","generated_text","text","content"]){
-    if(result[key]!=null){const value=extractText(result[key],depth+1);if(value)return value;}
-  }
-  if(Array.isArray(result.choices)){
-    for(const choice of result.choices){
-      const message=choice&&(choice.message||choice.delta);
-      if(message){const value=extractText(message.content,depth+1);if(value)return value;}
-      const choiceText=extractText(choice&&choice.text,depth+1);if(choiceText)return choiceText;
-    }
-  }
-  for(const key of ["result","output","data","message"]){
-    if(result[key]!=null){const value=extractText(result[key],depth+1);if(value)return value;}
-  }
-  return "";
-}
-function describeAIResult(result){
-  if(result==null)return "返却値がnullです。";
-  if(typeof result!=="object")return "返却値の型: "+typeof result;
-  const keys=Object.keys(result).slice(0,20);
-  const choice=Array.isArray(result.choices)?result.choices[0]:null;
-  const message=choice&&choice.message;
-  return "返却値のキー: "+keys.join(", ")+
-    (choice?" / choices[0]: "+Object.keys(choice).join(", "):"")+
-    (message?" / message: "+Object.keys(message).join(", "):"");
-}
+/* ---------- OpenAI互換レスポンス ---------- */
 
-function normalizeMessages(input) {
-  if (!Array.isArray(input)) {
-    throw new Error("messagesは配列で指定してください。");
-  }
-
-  if (input.length < 1 || input.length > MAX_MESSAGES) {
-    throw new Error("messagesの件数は1〜" + MAX_MESSAGES + "件にしてください。");
-  }
-
-  const allowedRoles = new Set(["system", "user", "assistant"]);
-  const messages = [];
-  let totalChars = 0;
-
-  for (const item of input) {
-    if (!item || typeof item !== "object") {
-      throw new Error("メッセージ形式が正しくありません。");
-    }
-
-    if (!allowedRoles.has(item.role)) {
-      throw new Error("使用できないメッセージroleです。");
-    }
-
-    if (typeof item.content !== "string") {
-      throw new Error("メッセージcontentは文字列で指定してください。");
-    }
-
-    const content = item.content.slice(0, MAX_MESSAGE_CHARS);
-    totalChars += content.length;
-
-    messages.push({
-      role: item.role,
-      content: content
-    });
-  }
-
-  if (totalChars > MAX_TOTAL_CHARS) {
-    throw new Error("会話履歴が長すぎます。少し短くしてください。");
-  }
-
-  return messages;
-}
-
-function normalizeResponseFormat(value) {
-  if (!value || typeof value !== "object") {
-    return { type: "json_object" };
-  }
-
-  if (value.type === "json_object") {
-    return { type: "json_object" };
-  }
-
-  if (value.type === "json_schema" && value.json_schema) {
-    return value;
-  }
-
-  /*
-   * このゲームはJSON形式の返答を利用するため、
-   * 不明な指定は安全側でJSONモードにする。
-   */
-  return { type: "json_object" };
-}
-
-function completionResponse(text, requestedModel) {
+function makeCompletion(answer) {
   return {
-    id: "cf-worker-" + Date.now(),
+    id: "chatcmpl-" + Date.now().toString(36),
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
-    model: requestedModel || MODEL,
+    model: MODEL,
     choices: [
       {
         index: 0,
         message: {
           role: "assistant",
-          content: text
+          content: answer
         },
         finish_reason: "stop"
       }
@@ -282,67 +292,92 @@ function completionResponse(text, requestedModel) {
   };
 }
 
-function getServiceInfo(env) {
-  const hasAI = !!(env && env.AI && typeof env.AI.run === "function");
+/* ---------- Workers AI 実行 ---------- */
 
-  return {
-    ok: true,
-    service: SERVICE_NAME,
-    version: "2026-12-02-origin-fix",
-    allowedOrigins: Array.from(ALLOWED_ORIGINS),
-    provider: "Cloudflare Workers AI",
-    model: MODEL,
-    aiBindingConfigured: hasAI,
-    endpoints: {
-      health: "GET /health",
-      chat: "POST /v1/chat/completions"
+async function runAI(messages, maxTokens, temperature, env) {
+  if (!hasAI(env)) {
+    const error = new Error(
+      "CloudflareのWorkers AI Binding「AI」がありません。WorkerのSettings > BindingsでWorkers AIを追加し、変数名をAIにしてください。"
+    );
+    error.status = 503;
+    throw error;
+  }
+
+  /*
+   * JSON modeはここでは渡さない。
+   * ゲーム側はsystem promptでJSONのみを返すよう指示している。
+   * GLM-4.7-Flashではthinkingを明示的に無効化し、最終回答の生成に集中させる。
+   */
+  const input = {
+    messages: messages,
+    max_completion_tokens: maxTokens,
+    temperature: temperature,
+    reasoning_effort: null,
+    chat_template_kwargs: {
+      enable_thinking: false,
+      clear_thinking: true
     },
-    note: hasAI
-      ? "WorkerとWorkers AI Bindingを確認しました。"
-      : "Workerは起動していますが、Workers AI Binding「AI」が未設定です。"
+    stream: false
   };
+
+  let result;
+
+  try {
+    result = await env.AI.run(MODEL, input);
+  } catch (error) {
+    const message = getErrorMessage(error);
+    const lower = message.toLowerCase();
+
+    const wrapped = new Error(message);
+    if (
+      lower.includes("quota") ||
+      lower.includes("rate limit") ||
+      lower.includes("too many") ||
+      lower.includes("exceeded") ||
+      lower.includes("429")
+    ) {
+      wrapped.status = 429;
+    } else if (
+      lower.includes("binding") ||
+      lower.includes("not configured") ||
+      lower.includes("not found")
+    ) {
+      wrapped.status = 503;
+    } else {
+      wrapped.status = 502;
+    }
+    throw wrapped;
+  }
+
+  const answer = extractAIText(result);
+
+  if (!answer) {
+    const error = new Error(
+      "Workers AIは応答しましたが、返答本文が空でした。"
+    );
+    error.status = 502;
+    error.detail = describeAIResult(result);
+    throw error;
+  }
+
+  return answer;
 }
 
-async function handleChatCompletion(request, env, origin) {
-  if (!isAllowedOrigin(origin)) {
-    return errorResponse(
-      "許可されたゲームページからアクセスしてください。",
-      403,
-      origin,
-      "受信Origin: " + (origin || "(なし)") + " / 許可Origin: " + Array.from(ALLOWED_ORIGINS).join(", ")
-    );
-  }
+/* ---------- チャットAPI ---------- */
 
-  if (!env.AI || typeof env.AI.run !== "function") {
-    return errorResponse(
-      "Workers AI Bindingが設定されていません。CloudflareのWorker Settings > Bindingsで、Workers AIの変数名をAIにしてください。",
-      503,
-      origin
-    );
-  }
-
-  const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (declaredLength > MAX_BODY_BYTES) {
-    return errorResponse("リクエストが大きすぎます。", 413, origin);
-  }
-
-  let rawBody = "";
+async function handleChat(request, env) {
   let body;
 
   try {
-    rawBody = await request.text();
-
-    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
-      return errorResponse("リクエストが大きすぎます。", 413, origin);
-    }
-
-    body = JSON.parse(rawBody);
+    body = await readJsonBody(request);
   } catch (error) {
+    return errorResponse(error.message, 400);
+  }
+
+  if (body.stream === true) {
     return errorResponse(
-      "JSON形式のリクエストを送ってください。",
-      400,
-      origin,
-      error && error.message
+      "stream:trueには対応していません。stream:falseで送信してください。",
+      400
     );
   }
 
@@ -351,165 +386,152 @@ async function handleChatCompletion(request, env, origin) {
   try {
     messages = normalizeMessages(body.messages);
   } catch (error) {
-    return errorResponse(error.message, 400, origin);
+    return errorResponse(error.message, 400);
   }
 
   const localLimit = checkLocalRateLimit(request);
 
   if (!localLimit.allowed) {
     return errorResponse(
-      "短時間の利用回数が多すぎます。少し待ってから再試行してください。",
+      "短時間のAI利用回数が上限に達しました。少し待ってから再試行してください。",
       429,
-      origin,
       "retry-after: " + localLimit.retryAfter + " seconds"
     );
   }
 
-  const cloudflareLimit = await checkOptionalCloudflareRateLimit(request, env);
+  const cloudflareLimit = await checkOptionalRateLimit(request, env);
 
   if (!cloudflareLimit.allowed) {
     return errorResponse(
-      "利用回数制限に達しました。少し待ってから再試行してください。",
-      429,
-      origin
+      "Cloudflareの利用回数制限に達しました。少し待ってから再試行してください。",
+      429
     );
   }
 
-  const rawMaxTokens =
+  const requestedTokens =
     body.max_completion_tokens != null
       ? Number(body.max_completion_tokens)
-      : Number(body.max_tokens != null ? body.max_tokens : 700);
+      : Number(body.max_tokens != null ? body.max_tokens : 900);
 
-  const maxTokens = Number.isFinite(rawMaxTokens)
-    ? Math.max(256, Math.min(Math.floor(rawMaxTokens), MAX_OUTPUT_TOKENS))
-    : 700;
+  const maxTokens = Number.isFinite(requestedTokens)
+    ? Math.max(64, Math.min(Math.floor(requestedTokens), MAX_OUTPUT_TOKENS))
+    : 900;
 
-  const rawTemperature = Number(
-    body.temperature != null ? body.temperature : 0.4
+  const requestedTemperature = Number(
+    body.temperature != null ? body.temperature : 0.5
   );
 
-  const temperature = Number.isFinite(rawTemperature)
-    ? Math.max(0, Math.min(rawTemperature, 2))
-    : 0.4;
-
-  const responseFormat = normalizeResponseFormat(body.response_format);
+  const temperature = Number.isFinite(requestedTemperature)
+    ? Math.max(0, Math.min(requestedTemperature, 2))
+    : 0.5;
 
   try {
-    const result = await env.AI.run(MODEL, {
-      messages: messages,
-      max_tokens: maxTokens,
-      temperature: temperature,
-      response_format: responseFormat,
-      // GLM-4.7-Flashはthinkingが既定で有効。ゲーム対話では最終回答を優先する。
-      reasoning_effort: null,
-      chat_template_kwargs: { enable_thinking: false },
-      stream: false
-    });
-
-    const answer = extractText(result);
-
-    if (!answer || !answer.trim()) {
-      return errorResponse(
-        "Workers AIから最終回答テキストを取得できませんでした。",
-        502,
-        origin,
-        describeAIResult(result)
-      );
-    }
+    const answer = await runAI(messages, maxTokens, temperature, env);
 
     return jsonResponse(
-      completionResponse(answer.trim(), MODEL),
-      200,
-      origin
+      makeCompletion(answer),
+      200
     );
   } catch (error) {
-    const detail = String(
-      error && error.message ? error.message : error || "unknown error"
+    const status = Number(error && error.status) || 502;
+    const message =
+      status === 429
+        ? "Workers AIの利用上限またはレート制限に達しました。"
+        : status === 503
+          ? "Workers AI Bindingまたはモデルを利用できません。Cloudflareの設定を確認してください。"
+          : "Workers AIの生成に失敗しました。";
+
+    return errorResponse(
+      message,
+      status,
+      getErrorMessage(error) + (error && error.detail ? " / " + error.detail : "")
     );
-
-    const lower = detail.toLowerCase();
-    let status = 502;
-    let message = "Workers AIの処理に失敗しました。WorkerのAI Bindingとモデルの利用状態を確認してください。";
-
-    if (
-      lower.includes("quota") ||
-      lower.includes("neuron") ||
-      lower.includes("rate limit") ||
-      lower.includes("too many")
-    ) {
-      status = 429;
-      message = "Workers AIの無料利用枠または利用回数の上限に達した可能性があります。時間をおいて再試行してください。";
-    } else if (
-      lower.includes("binding") ||
-      lower.includes("not configured") ||
-      lower.includes("not found")
-    ) {
-      status = 503;
-      message = "Workers AI Binding「AI」が見つかりません。CloudflareのWorker設定を確認してください。";
-    } else if (
-      lower.includes("model") ||
-      lower.includes("permission") ||
-      lower.includes("unauthorized") ||
-      lower.includes("forbidden")
-    ) {
-      status = 503;
-      message = "指定モデルを実行できません。モデル名とCloudflareアカウントの利用条件を確認してください。";
-    }
-
-    return errorResponse(message, status, origin, detail);
   }
 }
+
+/* ---------- 接続テスト ---------- */
+
+async function runConnectionTest(env) {
+  const messages = [
+    {
+      role: "system",
+      content: "日本語で短く回答してください。思考過程は書かないでください。"
+    },
+    {
+      role: "user",
+      content: "接続テストです。「接続成功」とだけ返してください。"
+    }
+  ];
+
+  const answer = await runAI(messages, 64, 0, env);
+  return answer;
+}
+
+/* ---------- Worker本体 ---------- */
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
-    const origin = request.headers.get("Origin") || "";
-
-    /*
-     * 外部サイトからの不正なブラウザアクセスを拒否。
-     * Originがない通常のブラウザ直接GETは、状態確認のため許可する。
-     */
-    if (origin && !isAllowedOrigin(origin)) {
-      return errorResponse(
-        "このサイトからの接続は許可されていません。",
-        403,
-        "",
-        "受信Origin: " + origin + " / 許可Origin: " + Array.from(ALLOWED_ORIGINS).join(", ")
-      );
-    }
 
     if (request.method === "OPTIONS") {
-      if (!isAllowedOrigin(origin)) {
-        return new Response(null, { status: 403 });
-      }
-
-      const headers = new Headers(corsHeaders(origin));
-      headers.set("Access-Control-Allow-Origin", origin);
-      headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      headers.set("Access-Control-Allow-Headers", "Content-Type");
-      headers.set("Access-Control-Max-Age", "86400");
-
       return new Response(null, {
         status: 204,
-        headers: headers
+        headers: corsHeaders()
       });
     }
 
-    /*
-     * URLを直接開いたときは、エラーではなく状態情報を表示する。
-     */
-    if (
-      request.method === "GET" &&
-      (pathname === "/" || pathname === "/health" || pathname === "/v1")
-    ) {
-      return jsonResponse(getServiceInfo(env), 200, origin);
+    const isHealthPath =
+      pathname === "/" ||
+      pathname === "/health" ||
+      pathname === "/v1";
+
+    if (request.method === "GET" && isHealthPath) {
+      if (url.searchParams.get("test") === "1") {
+        try {
+          const answer = await runConnectionTest(env);
+          return jsonResponse(
+            {
+              ok: true,
+              service: SERVICE_NAME,
+              version: BUILD_VERSION,
+              model: MODEL,
+              aiBindingConfigured: hasAI(env),
+              modelConnectionTest: "success",
+              answer: answer.slice(0, 200)
+            },
+            200
+          );
+        } catch (error) {
+          return errorResponse(
+            "Workerは起動していますが、Workers AIの実行テストに失敗しました。",
+            Number(error && error.status) || 502,
+            getErrorMessage(error) + (error && error.detail ? " / " + error.detail : "")
+          );
+        }
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          service: SERVICE_NAME,
+          version: BUILD_VERSION,
+          provider: "Cloudflare Workers AI",
+          model: MODEL,
+          aiBindingConfigured: hasAI(env),
+          endpoints: {
+            health: "GET /health",
+            liveTest: "GET /health?test=1",
+            chat: "POST /v1/chat/completions"
+          },
+          note: hasAI(env)
+            ? "WorkerとAI Bindingを確認しました。実際の生成テストは /health?test=1 で実行できます。"
+            : "Workerは起動していますが、Workers AI Binding「AI」が設定されていません。"
+        },
+        200
+      );
     }
 
-    /*
-     * APIのURLをブラウザで直接開いた場合は、
-     * POSTでゲームから呼び出すAPIであることを案内する。
-     */
     if (
       request.method === "GET" &&
       (pathname === "/chat/completions" ||
@@ -519,12 +541,12 @@ export default {
         {
           ok: true,
           service: SERVICE_NAME,
+          version: BUILD_VERSION,
           endpoint: "POST /v1/chat/completions",
           model: MODEL,
-          note: "このURLはゲームからPOSTで呼び出すAI APIです。ブラウザで直接開く画面ではありません。"
+          note: "このURLはゲームからPOSTで呼び出すAI APIです。"
         },
-        200,
-        origin
+        200
       );
     }
 
@@ -532,7 +554,6 @@ export default {
       return errorResponse(
         "このURLではGET（状態確認）またはPOST（AI呼び出し）を使用してください。",
         405,
-        origin,
         "method: " + request.method
       );
     }
@@ -543,11 +564,10 @@ export default {
     ) {
       return errorResponse(
         "APIパスが正しくありません。/v1/chat/completions を使用してください。",
-        404,
-        origin
+        404
       );
     }
 
-    return handleChatCompletion(request, env, origin);
+    return handleChat(request, env);
   }
 };
