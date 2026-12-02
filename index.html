@@ -287,7 +287,7 @@ svg#map{max-height:100%;overflow:visible}
 .world-event{padding:6px 2px;border-bottom:1px dotted #dccdb0;font-size:10.5px;line-height:1.65}
 @media(max-width:760px){.world-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.world-status-columns{grid-template-columns:1fr}.counters .world-clock-btn{display:none}}
 
-/* AIシミュレーター */
+/* AIワールド */
 .sim-sheet{width:min(1220px,96vw);max-width:96vw;height:min(850px,90vh)}
 .sim-subtitle{font-size:11px;max-width:55%;line-height:1.5}
 .sim-body{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:14px;min-height:0;padding:12px}
@@ -1415,6 +1415,93 @@ async function respondTo(id,txt){
   }
   return replyTo(id,txt);
 }
+const ORDER_INTENT_WORDS=[
+ ["attack",/攻め|侵攻|攻撃|攻略|制圧|進出|取り込/],
+ ["ally",/同盟|協定|手を組|連携|協力関係/],
+ ["trade",/交易|貿易|取引|物流協定|交易路/],
+ ["invest",/投資|経済|産業|開発|整備|発展|インフラ|企業|教育|観光/],
+ ["recruit",/徴兵|兵力|増員|軍備|兵を集/],
+ ["defense",/防衛|守備|防備|防衛線|国境を固/],
+ ["recon",/偵察|調査|情報収集|調べ|視察/],
+ ["sabotage",/工作|妨害|攪乱|内通/],
+ ["threat",/脅|圧力|警告|最後通牒/],
+ ["demand",/要求|譲れ|渡せ|提供させ/],
+ ["invite",/会談|会議|交渉|相談|提案|打ち合わせ|話し合/]
+];
+function localOrderPlan(text){
+ const hits=ORDER_INTENT_WORDS.filter(x=>x[1].test(text));
+ const intent=hits.length?hits[0][0]:"invest",found=findPlaces(text);
+ let target=found.length?found[0].id:null;
+ if(target===null&&SEL!==null&&SEL!==S.player)target=SEL;
+ const reasons={
+  attack:"対象との距離と前線を確認し、領土拡大を優先する指示として解釈しました。",
+  ally:"相手との関係を確認し、同盟・相互協力の提案として解釈しました。",
+  trade:"経済的な利益を重視し、交易・物流の拡大として解釈しました。",
+  invest:"自領の中で発展余地が大きい地域への投資・政策として解釈しました。",
+  recruit:"軍備・兵力を増強する指示として解釈しました。",
+  defense:"国境と自領の安全を優先する指示として解釈しました。",
+  recon:"対象地域の状況を確認する指示として解釈しました。",
+  sabotage:"対象への工作を試みる指示として解釈しました。",
+  threat:"強い外交的圧力をかける指示として解釈しました。",
+  demand:"相手に条件や譲歩を求める指示として解釈しました。",
+  invite:"外交交渉・会談を行う指示として解釈しました。"
+ };
+ return {intent:intent,target:target,reason:reasons[intent],source:"内蔵AI解釈"};
+}
+async function planPlayerDirective(text){
+ const fallback=localOrderPlan(text),cfg=aiCfg();
+ if(!aiOn())return fallback;
+ try{
+  const snapshot=gameSnapshotFor(S.player);
+  const prompt="あなたは都道府県国家シミュレーションの作戦参謀AIです。プレイヤーの自由文指示を読み、実行可能なゲーム内行動へ変換します。"+
+   "利用可能な行動: attack, ally, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite。"+
+   "対象県は日本の47都道府県名から一つ選びます。不明ならnull。現状に反する命令や強制的な結果を捏造しないでください。JSONだけ返してください。"+
+   '形式: {"intent":"上記のいずれか","target":"都道府県名またはnull","reason":"日本語で短い判断理由","reply":"短い説明"}'+
+   "現在の世界: "+JSON.stringify(snapshot)+" プレイヤーの指示: "+text;
+  const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+   method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+   body:JSON.stringify({model:cfg.model,temperature:.25,response_format:{type:"json_object"},
+    messages:[{role:"system",content:"あなたはゲーム内の作戦参謀AIです。必ずJSONだけを返してください。"},{role:"user",content:prompt}]})
+  });
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
+  const plan=JSON.parse(raw.trim()),allowed=["attack","ally","trade","invest","recruit","defense","recon","sabotage","threat","demand","invite"];
+  if(!allowed.includes(plan.intent))throw new Error("unknown intent");
+  let target=null;
+  if(typeof plan.target==="number"&&plan.target>=0&&plan.target<47)target=plan.target;
+  else if(typeof plan.target==="string"){
+   const clean=plan.target.replace(/[都府県]$/,"");
+   if(BY_NAME[clean])target=BY_NAME[clean].id;
+   else if(ALIAS_MAP[plan.target]!==undefined)target=ALIAS_MAP[plan.target];
+  }
+  if(target===null)target=fallback.target;
+  return {intent:plan.intent,target:target,reason:String(plan.reason||fallback.reason).slice(0,180),
+   reply:String(plan.reply||"作戦を整理しました。").slice(0,220),source:"外部AI"};
+ }catch(err){
+  return {...fallback,reason:fallback.reason+" 外部AIに接続できなかったため、内蔵AIで処理します。"};
+ }
+}
+function executePlannedDirective(plan,originalText){
+ const command={attack:"侵攻",ally:"同盟",trade:"交易",recruit:"徴兵",defense:"防衛",
+  recon:"偵察",sabotage:"工作",threat:"威圧",demand:"要求",invite:"会談"};
+ if(plan.intent==="invest"){
+  const owned=playerTiles();
+  if(!owned.length)return {msg:"自領がないため投資を実行できません。",ev:[]};
+  const target=plan.target!==null&&S.owner[plan.target]===S.player?plan.target:owned.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
+  const cost=Math.min(12,Math.max(4,Math.round(S.funds*.08)));
+  if(S.funds<cost)return {msg:"投資資金が不足しています。交易で資金を確保してください。",ev:[]};
+  S.funds-=cost;const gain=4+Math.round(difficultyConfig().playerIncome*2);
+  S.eco[target]=clamp(S.eco[target]+gain,10,220);S.morale=clamp(S.morale+2,0,100);
+  const msg="AI判断："+plan.reason+" "+PREFS[target].name+"へ"+cost+"億を投資し、経済力が"+gain+"上昇しました。";
+  const ev=[{k:"trade",cap:msg,e:"📈",art:"econ",body:msg}];
+  S.log.push({day:S.day,turn:S.turn,txt:esc(msg)});return {msg:msg,ev:ev};
+ }
+ const verb=command[plan.intent]||"会談",targetText=plan.target!==null&&plan.target!==S.player?PREFS[plan.target].name:"";
+ const result=resolveAction(verb+(targetText?" "+targetText:""));
+ if(result.msg)result.msg="AI判断："+plan.reason+" "+result.msg;
+ return result;
+}
+
 /* ================= 描画 ================= */
 const $=id=>document.getElementById(id);
 const TW=56, TH=46, MAPW=TW*12, MAPH=TH*14;
@@ -1435,7 +1522,8 @@ function renderHeader(){
   $("c-troops").textContent=Math.round(S.troops);
   $("c-morale").textContent=S.morale;
   $("c-ap").textContent=S.ap;
-  $("btn-end").textContent=S.actions.length?`ターン終了（行動${S.actions.length}）`:"ターン終了";
+  $("btn-end").textContent=S.actions.length?"AIに指示済み（"+S.actions.length+"件）・ターン進行":"ターン進行";
+  updateWorldClockUI();
 }
 
 /* ---------- タイムライン ---------- */
@@ -1663,8 +1751,8 @@ function openHelp(){
   </tbody></table>
   <h3 style="font-size:12.5px;margin:14px 0 5px">3. 外交チャット</h3>
   <p style="font-size:12px;line-height:1.9;margin:0">地図の県をクリックすると右側で対話できる。各県は地理・歴史・性格（武闘派／慎重派／商魂／誇り高き者／堅忍／日和見／律儀／策謀家）に基づいて返答し、関係値が変化する。</p>
-  <h3 style="font-size:12.5px;margin:14px 0 5px">4. AIシミュレーター</h3>
-  <p style="font-size:12px;line-height:1.9;margin:0">本編とは別のコピー世界で、47県のAIが外交・経済・共同経済圏づくりを自動進行する。1ターンずつ、10ターンずつ、または自動再生で観察できる。シミュレーターの結果は本編のセーブに影響しない。</p>
+  <h3 style="font-size:12.5px;margin:14px 0 5px">4. 常時稼働するAIワールド</h3>
+  <p style="font-size:12px;line-height:1.9;margin:0">ゲーム開始直後からAI世界が常時稼働する。プレイヤーは自由文で指示し、参謀AIが意図・対象・実行可能性を判断してゲーム内行動へ変換する。他の46県も、それぞれの目標・性格・資金・記憶・外交関係から独立して政策・交易・協定・防衛・軍備を判断する。</p>
   <h3 style="font-size:12.5px;margin:14px 0 5px">5. 連動するシステム</h3>
   <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、関係値、記録すべてに同時に反映される。47県すべてを支配すれば統一、自県を失えば滅亡。</p>`;
   openModal("m-help");
@@ -1687,14 +1775,24 @@ function openSettings(){
       <div class="hint">キーはこの端末のlocalStorageにのみ保存され、指定エンドポイント以外には送信されない。公開の場での使用は避けること。</div></div>
     <div class="field"><label>あなたの県</label>
       <input type="text" value="${PREFS[S.player].name}" disabled></div>
-    <div class="hint" style="font-size:11px;line-height:1.9">※ 静的なHTMLのため、APIキー未設定時は内蔵のルールベース応答（意図解析＋47県の性格データ）で動作する。</div>`;
+    <div class="field"><label>世界の難易度</label>
+      <select id="s-difficulty" class="difficulty-select">
+        <option value="easy" ${S.difficulty==="easy"?"selected":""}>イージー</option>
+        <option value="normal" ${S.difficulty==="normal"?"selected":""}>ノーマル</option>
+        <option value="hard" ${S.difficulty==="hard"?"selected":""}>ハード</option>
+        <option value="veryhard" ${S.difficulty==="veryhard"?"selected":""}>ベリーハード</option>
+        <option value="nightmare" ${S.difficulty==="nightmare"?"selected":""}>ナイトメア</option>
+      </select></div>
+    <div class="hint" style="font-size:11px;line-height:1.9">外部AIを有効にすると自由文の指示解釈と外交会話を設定モデルが担当します。未設定の場合も内蔵AIが47県それぞれの性格・目標・記憶・外交関係から毎ターン判断します。AIキーはこの端末のlocalStorageに保存されます。</div>`;
   openModal("m-settings");
 }
 function saveSettings(){
   const c={enabled:$("s-enabled").checked,endpoint:$("s-endpoint").value.trim(),
     model:$("s-model").value.trim(),key:$("s-key").value.trim()};
   localStorage.setItem("pref_royale_ai",JSON.stringify(c));
-  toast(c.enabled?"設定を保存（AIモード有効）":"設定を保存");
+  const d=$("s-difficulty")?.value;if(d&&WORLD_DIFFICULTIES[d])S.difficulty=d;
+  save();
+  toast(c.enabled?"設定を保存（外部AI有効）":"設定を保存（内蔵AIで稼働）");
   closeModal("m-settings");
   renderChat();
 }
@@ -2010,9 +2108,13 @@ function buildStartGrid(){
     <b>${p.name}</b><span>${TR_NAME[p.tr]}</span>
     <span style="font-size:9px">兵${p.mil} 経${p.eco}</span></button>`).join("");
 }
-function startWith(id){ closeModal("m-start"); newGame(id); SEL=id; renderAll(); toast(PREFS[id].name+"で開始"); }
-function startRandom(){ startWith(Math.floor(Math.random()*47)); }
-function resumeGame(){ closeModal("m-start"); renderAll(); }
+function startWith(id){
+ const difficulty=$("game-difficulty")?.value||"normal";
+ closeModal("m-start");newGame(id,difficulty);SEL=id;ensureWorldAIState();renderAll();startWorldClock();
+ toast(PREFS[id].name+"でAIワールドを開始（"+difficultyConfig().label+"）");
+}
+function startRandom(){startWith(Math.floor(Math.random()*47));}
+function resumeGame(){closeModal("m-start");ensureWorldAIState();renderAll();startWorldClock();}
 
 function voiceInput(){ startVoice("action-input"); }
 function voiceInputChat(){ startVoice("chat-input"); }
@@ -2037,6 +2139,7 @@ function startVoice(target){
     S.actions=S.actions||[]; S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"前線に静寂が戻った。次の手を打て。"}];
     S.news=S.news||[]; S.log=S.log||[]; S.chat=S.chat||{};
     S.ap=S.ap===undefined?3:S.ap;
+    ensureWorldAIState();
   }else{
     // 初回はテンポ重視で自動開始せず、選択待ち（裏で仮状態を作り描画）
     newGame(Math.floor(Math.random()*47));
@@ -2044,6 +2147,7 @@ function startVoice(target){
   }
   renderAll();
   loadPrefectureShapes();
+  if(loadSave())startWorldClock();
 })();
 
 document.addEventListener("keydown",e=>{
