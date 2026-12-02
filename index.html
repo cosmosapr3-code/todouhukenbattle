@@ -1240,7 +1240,7 @@ async function externalWorldAIDecisions(ev){
   '形式: {"decisions":[{"id":県id,"action":"上記のaction","target":相手県idまたはnull,"reason":"短い理由","dialogue":"会話文"}]}'+
   "難易度: "+difficultyConfig().label+"。国家一覧: "+JSON.stringify(agents);
  const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
-  method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+  method:"POST",headers:aiRequestHeaders(cfg),
   body:JSON.stringify({model:cfg.model,temperature:.35,response_format:{type:"json_object"},max_tokens:4200,
    messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。JSONのみ返します。"},
     {role:"user",content:prompt}]})
@@ -1539,7 +1539,8 @@ function replyTo(id,txt,history=[]){
 function aiCfg(){
   try{ return JSON.parse(localStorage.getItem("pref_royale_ai")||"{}"); }catch(e){ return {}; }
 }
-function aiOn(){ const c=aiCfg(); return !!(c.enabled&&c.endpoint&&c.key&&c.model); }
+function aiOn(){ const c=aiCfg(); return !!(c.enabled&&c.endpoint&&(c.provider==="cloudflare"||(c.key&&c.model))); }
+function aiRequestHeaders(c){ const h={"Content-Type":"application/json"}; if(c.provider!=="cloudflare"&&c.key)h.Authorization="Bearer "+c.key; return h; }
 
 function gameSnapshotFor(id){
   return {
@@ -1567,7 +1568,7 @@ async function aiReply(id,txt,history=[]){
   });
   messages.push({role:"user",content:"ゲーム状況: "+JSON.stringify(snap)+"\n直近の発言: "+txt});
   const res=await fetch(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
-    method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},
+    method:"POST",headers:aiRequestHeaders(c),
     body:JSON.stringify({model:c.model,temperature:.65,max_tokens:350,
       messages:messages,response_format:{type:"json_object"}})
   });
@@ -1647,7 +1648,7 @@ async function planPlayerDirective(text){
    '形式: {"actions":[{"intent":"上記","target":"都道府県名またはnull","reason":"実行判断の短い説明"}]}'+
    "世界の状況: "+JSON.stringify(snapshot)+"\nプレイヤーの指示: "+text;
   const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
-   method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+   method:"POST",headers:aiRequestHeaders(cfg),
    body:JSON.stringify({model:cfg.model,temperature:.15,max_tokens:600,response_format:{type:"json_object"},
     messages:[{role:"system",content:"あなたは日本語の意図を理解するゲーム参謀AIです。JSONだけを返してください。"},{role:"user",content:prompt}]})
   });
@@ -1979,18 +1980,16 @@ function openHelp(){
 function openSettings(){
   const c=aiCfg();
   $("settings-body").innerHTML=`
-    <div class="field"><label>外部AI（OpenAI互換API）を使う</label>
+    <div class="field"><label>Cloudflare無料AIを使う</label>
       <div class="switch"><input type="checkbox" id="s-enabled" ${c.enabled?"checked":""}>
-        <span style="font-size:11.5px">有効にすると会話と指示をLLMが文脈付きで解釈（失敗時は内蔵の意味解析AIに切り替え）</span></div>
+        <span style="font-size:11.5px">有効にすると、県との会話・プレイヤーの指示・各県AIのターン判断にWorkers AIを使います。</span></div>
     </div>
-    <div class="field"><label>エンドポイント</label>
-      <input type="text" id="s-endpoint" value="${esc(c.endpoint||"https://api.openai.com/v1")}" placeholder="https://api.openai.com/v1">
-      <div class="hint">/chat/completions を付けずにベースURLを入力（互換サーバーも可）</div></div>
-    <div class="field"><label>モデル</label>
-      <input type="text" id="s-model" value="${esc(c.model||"gpt-4o-mini")}" placeholder="gpt-4o-mini"></div>
-    <div class="field"><label>APIキー</label>
-      <input type="password" id="s-key" value="${esc(c.key||"")}" placeholder="sk-...">
-      <div class="hint">キーはこの端末のlocalStorageにのみ保存され、指定エンドポイント以外には送信されない。公開の場での使用は避けること。</div></div>
+    <div class="field"><label>Cloudflare Worker URL</label>
+      <input type="url" id="s-endpoint" value="${esc(c.endpoint||"")}" placeholder="https://todouhukenbattle-ai.サブドメイン.workers.dev/v1">
+      <div class="hint">Worker公開後に発行されたURLの末尾へ /v1 を付けて入力してください。APIキーは不要です。</div></div>
+    <div class="field"><label>使用AIモデル</label>
+      <input type="text" value="@cf/zai-org/glm-4.7-flash（Cloudflare Workers AI）" disabled>
+      <div class="hint">Cloudflare側でモデルを実行するため、ゲームのHTMLに秘密鍵を保存しません。</div></div>
     <div class="field"><label>プレイヤー</label>
       <input type="text" value="${esc(playerLabel())} ／ ${esc(playerStatusLabel())}" disabled></div>
     <div class="field"><label>世界の難易度</label>
@@ -2001,20 +2000,25 @@ function openSettings(){
         <option value="veryhard" ${S.difficulty==="veryhard"?"selected":""}>ベリーハード</option>
         <option value="nightmare" ${S.difficulty==="nightmare"?"selected":""}>ナイトメア</option>
       </select></div>
-    <div class="hint" style="font-size:11px;line-height:1.9">外部LLMを使うには、対応APIのエンドポイント・モデル名・APIキーが必要です。キーが未設定なら、会話は内蔵の意味解析AIが返答し、指示文も内蔵解析で判断します。LLM接続時は直近の会話履歴を読み、複数の指示も最大3件まで分けて判断します。キーはこの端末のlocalStorageに保存されます。</div>`;
+    <div class="hint" style="font-size:11px;line-height:1.9">Cloudflare Workers AIには1日ごとの無料利用枠があります。上限に達した場合は内蔵AIへ切り替わります。無料枠は無制限ではありません。</div>`;
   openModal("m-settings");
 }
 function saveSettings(){
-  const c={enabled:$("s-enabled").checked,endpoint:$("s-endpoint").value.trim(),
-    model:$("s-model").value.trim(),key:$("s-key").value.trim()};
+  const enabled=$("s-enabled").checked;
+  const endpoint=$("s-endpoint").value.trim().replace(/\/+$/,"");
+  if(enabled&&!endpoint){
+    toast("先にCloudflare Worker URLを入力してください。");
+    return;
+  }
+  const c={provider:"cloudflare",enabled:endpoint?enabled:false,endpoint,
+    model:"@cf/zai-org/glm-4.7-flash",key:""};
   localStorage.setItem("pref_royale_ai",JSON.stringify(c));
   const d=$("s-difficulty")?.value;if(d&&WORLD_DIFFICULTIES[d])S.difficulty=d;
   save();
-  toast(c.enabled?"設定を保存（外部AI有効）":"設定を保存（内蔵AIで稼働）");
+  toast(c.enabled?"Cloudflare Workers AI接続を保存しました":"設定を保存（内蔵AIで稼働）");
   closeModal("m-settings");
   renderChat();
 }
-
 /* ================= AIシミュレーター（本編から独立） =================
    都道府県AIが外交・経済・地域連携を行う抽象シミュレーション。
    本編の軍事処理やセーブデータには触れない。外部APIも不要。
