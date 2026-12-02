@@ -342,6 +342,23 @@ svg#map{max-height:100%;overflow:visible}
  .sim-subtitle{display:none}.sim-controls{align-items:stretch}.sim-controls label{flex:1}.sim-controls select{min-width:0;width:100%}
 }
 
+
+/* 会話相手選択・入力欄横のターン終了 */
+.end-inline{flex:0 0 auto;padding:9px 13px;min-width:92px;font-size:12px}
+.chat-pick{margin-left:auto;flex:0 0 auto}
+.chat-identity{min-width:0;flex:1}
+.chat-identity .sub{white-space:normal}
+.chat-picker-sheet{width:min(900px,95vw)}
+.chat-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.chat-pref-btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px;border:1px solid var(--line);border-radius:8px;background:#fffaf0;text-align:left;min-height:82px}
+.chat-pref-btn:hover,.chat-pref-btn.chosen{border-color:var(--brown);background:#f4ead5}
+.chat-pref-btn b{font-size:12px}
+.chat-pref-btn span{font-size:10px;color:var(--ink2)}
+.chat-pref-btn small{font-size:10px;color:var(--ink3)}
+.chat-pref-btn em{font-style:normal;font-size:10px;color:#8a6a45;margin-top:auto}
+@media(max-width:900px){.end-inline{min-width:76px;padding:8px 9px;font-size:11px}.inputbar{gap:5px}}
+@media(max-width:600px){.end-inline{min-width:64px;padding:7px 6px;font-size:10px}.chat-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -358,7 +375,6 @@ svg#map{max-height:100%;overflow:visible}
       <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
       <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
       <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
-      <button class="btn primary end-nav" id="btn-end" onclick="endTurn()">ターン終了</button>
     </div>
   </header>
 
@@ -370,6 +386,7 @@ svg#map{max-height:100%;overflow:visible}
         <button class="mic" title="音声入力" onclick="voiceInput()">🎙</button>
         <input id="action-input" type="text" placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）" onkeydown="if(event.key==='Enter')addAction()">
         <button class="send" title="行動を追加" onclick="addAction()">＋</button>
+        <button class="btn primary end-inline" id="btn-end" onclick="endTurn()">ターン終了</button>
       </div>
     </section>
 
@@ -384,7 +401,7 @@ svg#map{max-height:100%;overflow:visible}
     </section>
 
     <aside class="panel">
-      <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>外交<span class="grow"></span><span class="dim" id="ap-note"></span></div>
+      <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>各県とチャット<span class="grow"></span><span class="dim" id="ap-note"></span><button class="btn sm" onclick="openChatPicker()">県を選ぶ</button></div>
       <div class="chat-head" id="chat-head"></div>
       <div class="p-body" id="chat-body"></div>
       <div class="inputbar">
@@ -416,7 +433,7 @@ svg#map{max-height:100%;overflow:visible}
     <div class="sh-body">
       <p class="lead">日本の47都道府県が、最後の1県になるまで生き残りをかけて戦う<b>大戦略シミュレーション</b>です。<br>
       AIによる自由な外交・戦略：決まったコマンドではなく、<b>自由な文章</b>で指示や外交メッセージを送れます。各都道府県の地理・歴史・性格を踏まえて反応し、戦況が書き換わります。<br>
-      連動するシステム：あなたの決断ひとつで、物語・地図の勢力図・経済・新聞・各県との関係性が<b>リアルタイムに連動</b>します。</p>
+      連動するシステム：あなたの決断ひとつで、物語・地図の勢力図・経済・新聞・各県との経済・戦況・新聞が<b>リアルタイムに連動</b>します。</p>
       <div class="field difficulty-field"><label for="game-difficulty">シミュレーション難易度</label><select id="game-difficulty" class="difficulty-select"><option value="easy">イージー — AIは穏やか</option><option value="normal" selected>ノーマル — 標準</option><option value="hard">ハード — AIが積極的に連携</option><option value="veryhard">ベリーハード — AIの判断・反応が強化</option><option value="nightmare">ナイトメア — 全勢力が強力に行動</option></select></div><div class="field"><label>あなたが率いる都道府県を選択</label></div>
       <div class="startgrid" id="startgrid"></div>
     </div>
@@ -500,6 +517,12 @@ svg#map{max-height:100%;overflow:visible}
 <div class="sh-body" id="world-status-body"></div>
 <div class="sh-foot"><button class="btn" onclick="toggleWorldClock()">世界時間の一時停止 / 再開</button><button class="btn primary" onclick="closeModal('m-world-status')">閉じる</button></div>
 </div></div>
+<div class="modal" id="m-chat-picker"><div class="sheet chat-picker-sheet">
+  <div class="sh-head"><h2>チャットする都道府県を選択</h2><button class="x" onclick="closeModal('m-chat-picker')">✕</button></div>
+  <div class="sh-body"><p class="lead">47都道府県のどこからでも個別チャットを開始できます。支配状況に関係なく、選んだ県本人と会話します。</p><div id="chat-picker-grid" class="chat-picker-grid"></div></div>
+  <div class="sh-foot"><button class="btn" onclick="closeModal('m-chat-picker')">閉じる</button></div>
+</div></div>
+
 <div class="modal" id="m-result"><div class="sheet" style="max-width:min(560px,94vw)">
   <div class="sh-head"><h2>最終結果</h2></div>
   <div class="sh-body" id="result-body"></div>
@@ -900,13 +923,11 @@ function resolveAction(text){
       if(A>D){
         S.owner[tgt]=S.player; S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
         S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
-        S.rel[oldOwner]=clamp(S.rel[oldOwner]-28,-100,100);
         msg=`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
         ev.push({k:"capture",tile:tgt,from:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
           e:"⚔",art:"war",body:`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
       }else{
         S.troops-=lossOf(S.troops*0.5); S.morale=clamp(S.morale-5,0,100);
-        S.rel[oldOwner]=clamp(S.rel[oldOwner]-14,-100,100);
         msg=`${byId(tgt).name}の防備は固い。攻撃は跳ね返された。`;
         ev.push({k:"fail",cap:`${byId(tgt).name}攻略に失敗`,e:"🛡",art:"war",
           body:`${P.name}軍は${byId(tgt).name}の前線で足を止めた。損害は小さくない。`});
@@ -915,19 +936,23 @@ function resolveAction(text){
   }
   else if(main==="ally"){
     const tgt=places[0]?places[0].id:null;
-    if(tgt===null||tgt===S.player){ msg="誰と盟を結ぶのか、県名を明示せよ。"; }
+    if(tgt===null||tgt===S.player){msg="同盟を提案する相手の県名を指定してください。";}
     else{
-      const need=S.rel[tgt]>=10?true:Math.random()<0.25;
-      if(need && S.rel[tgt]>=10){
-        S.ally[tgt]=true; S.rel[tgt]=clamp(S.rel[tgt]+16,-100,100);
-        msg=`${byId(tgt).name}との同盟が成立した。以後、互いに兵を向けない。`;
-        ev.push({k:"ally",cap:`${P.name}―${byId(tgt).name} 盟約成立`,e:"🤝",art:"diplo",
-          body:`両県は不戦を誓った。${byId(tgt).name}の兵が国境から退く。`});
-      }else{
-        S.rel[tgt]=clamp(S.rel[tgt]+6,-100,100);
-        msg=`${byId(tgt).name}は即答を避けた。関係は少し改善した（関係${S.rel[tgt]}）。`;
-        ev.push({k:"noally",cap:`${byId(tgt).name}、盟約に難色`,e:"📜",art:"diplo",
-          body:`${byId(tgt).name}は「時期尚早」と答えた。交渉の余地は残っている。`});
+      const leader=S.owner[tgt],trait=PREFS[leader].tr;
+      if(leader===S.player){msg="その県はすでに自陣営に属しています。";}
+      else if(S.ally[leader]){msg=PREFS[leader].name+"とは、すでに同盟を結んでいます。";}
+      else{
+        const chance=trait==="loyal"?.82:trait==="cautious"?.46:trait==="aggressive"?.38:.64;
+        if(Math.random()<chance){
+          S.ally[leader]=true;
+          msg=PREFS[leader].name+"が同盟を受諾しました。";
+          ev.push({k:"ally",cap:P.name+"―"+PREFS[leader].name+" 盟約成立",e:"🤝",art:"diplo",
+            body:"両県は協力を約束し、互いの領域を尊重することに合意した。"});
+        }else{
+          msg=PREFS[leader].name+"は提案を保留しました。条件を変えて再交渉できます。";
+          ev.push({k:"noally",cap:PREFS[leader].name+"、盟約を保留",e:"📜",art:"diplo",
+            body:"相手は提案を検討する時間が必要だと答えた。"});
+        }
       }
     }
   }
@@ -935,7 +960,6 @@ function resolveAction(text){
     const tgt=places[0]?places[0].id:null;
     const gain=Math.round(incomeNow()*(tgt!==null?0.9:0.55));
     S.funds+=gain;
-    if(tgt!==null){ S.rel[tgt]=clamp(S.rel[tgt]+9,-100,100); S.morale=clamp(S.morale+2,0,100); }
     msg=`交易路が開けた。資金${gain}億を獲得（現在${S.funds}億）。`;
     ev.push({k:"trade",cap:`${P.name}、交易路を確保 資金${gain}億`,e:"💰",art:"econ",
       body:`${tgt!==null?byId(tgt).name+"との":"沿海の"}交易が成立。兵站が潤い、民心もわずかに上向いた。`});
@@ -945,7 +969,6 @@ function resolveAction(text){
     if(tgt===null){ msg="工作の対象県を明示せよ。"; }
     else{
       S.mil[tgt]=Math.max(20,S.mil[tgt]-5);
-      S.rel[tgt]=clamp(S.rel[tgt]-20,-100,100);
       const flip=Math.random()<0.22 && S.mil[tgt]<40;
       if(flip) S.owner[tgt]=S.player;
       msg=`${byId(tgt).name}の内情が揺らいだ。兵力-5、関係${S.rel[tgt]}。${flip?"内通者が門を開け、同県は離反した。":""}`;
@@ -969,15 +992,13 @@ function resolveAction(text){
   }
   else if(main==="recon"){
     const tgt=places[0]?places[0].id:null;
-    if(tgt!==null){ S.rel[tgt]=clamp(S.rel[tgt]+3,-100,100); S.reveal=S.reveal||{}; }
-    msg=tgt!==null?`${byId(tgt).name}の内情を探った。兵力${S.mil[tgt]}／経済${S.eco[tgt]}／関係${S.rel[tgt]}。`:"偵察隊を各方面に放った。";
+    msg=tgt!==null?`${byId(tgt).name}の内情を探った。兵力${S.mil[tgt]}／経済${S.eco[tgt]}。`:"偵察隊を各方面に放った。";
     ev.push({k:"recon",cap:"斥候、各地の動向を報告",e:"🔭",art:"misc",body:"各地の兵力と意図が少しずつ見えてきた。"});
   }
   else{
     const tgt=places[0]?places[0].id:null;
     S.morale=clamp(S.morale+2,0,100);
-    if(tgt!==null)S.rel[tgt]=clamp(S.rel[tgt]+4,-100,100);
-    msg="指示を記録した。直接的な効果は薄いが、評判はわずかに上がった。";
+    msg="指示の内容を確認しました。実行したい行動をもう少し具体的に指定してください。";
     ev.push({k:"misc",cap:"評議の日",e:"🏛",art:"misc",body:"家老たちが集い、次なる手を論じた。"});
   }
   S.log.push({day:S.day,turn:S.turn,txt:`<b>${text.slice(0,40)}</b> — ${msg}`});
@@ -988,7 +1009,7 @@ function addAction(){
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
   if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
-  const places=findPlaces(txt),intents=detectIntents(txt),lab="AIに指示："+labelOf(intents[0]||"invite",places);
+  const parsed=localOrderPlan(txt),lab="AIに指示："+labelOf(parsed.intent,findPlaces(txt));
   S.actions.push({text:txt,label:lab});
   S.ap--;inp.value="";
   toast("AI参謀に指示を渡しました。ターン進行時に解釈・実行します。");
@@ -997,7 +1018,7 @@ function addAction(){
 function labelOf(k,places){
   const pn=places&&places[0]?places[0].w:"";
   const M={attack:"侵攻",sabotage:"工作",ally:"同盟",trade:"交易",recruit:"徴兵",
-    defense:"防衛",recon:"偵察",threat:"威圧",demand:"要求",invite:"交渉"};
+    defense:"防衛",recon:"偵察",threat:"威圧",demand:"要求",invite:"交渉",invest:"内政",clarify:"内容確認"};
   return (M[k]||"交渉")+(pn?"・"+pn:"");
 }
 function removeAction(i){ S.actions.splice(i,1); S.ap=Math.min(3,S.ap+1); renderAll(); save(); }
@@ -1020,21 +1041,27 @@ function toggleWorldClock(){
  updateWorldClockUI();toast(WORLD_RUNNING?"世界時間を再開しました":"世界時間を一時停止しました");
 }
 async function endTurn(autoTick=false){
- if(!S||S.over||WORLD_TICK_BUSY)return;WORLD_TICK_BUSY=true;
+ if(!S||S.over||WORLD_TICK_BUSY)return;
+ const directText=$("action-input")?.value.trim();
+ if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
+ WORLD_TICK_BUSY=true;
  const btn=$("btn-end");if(btn)btn.disabled=true;
  try{
   ensureWorldAIState();const ev=[],pending=S.actions.slice();S.actions=[];
   for(const action of pending){
-   const plan=await planPlayerDirective(action.text),result=executePlannedDirective(plan,action.text);
-   if(result.msg)ev.push({type:"player",cap:result.msg});(result.ev||[]).forEach(e=>ev.push(e));
+   const plan=await planPlayerDirective(action.text),steps=Array.isArray(plan.steps)&&plan.steps.length?plan.steps:[plan];
+   for(const step of steps){
+    const result=executePlannedDirective(step,action.text);
+    if(result.msg)ev.push({type:"player",cap:result.msg});
+    (result.ev||[]).forEach(e=>ev.push(e));
+   }
    S.aiLog.unshift({turn:S.turn,text:PREFS[S.player].name+"への指示を"+plan.source+"が解釈："+plan.reason});
   }
   const inc=incomeNow();S.funds+=inc;S.troops=Math.max(0,S.troops+Math.round(1.2+playerTiles().length*.15));
   S.morale=clamp(S.morale+(S.morale<45?2:-1),0,100);
   const ai=await aiPhase(ev);
-  S.rel=S.rel.map((r,i)=>i===S.player?r:clamp(r+(r<0?1:-.5),-100,100));
   S.turn++;S.day+=3;S.ap=3;S.defBoost=0;
-  pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();maybeIncomingChat(ai);
+  pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();
   renderAll();save();
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
  finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
@@ -1127,7 +1154,7 @@ function localAutonomousPhase(ev,skipIds){
    setAIPairRelation(id,other,aiPairRelation(id,other)+ri(2,5));
    const dialogue=trait==="merchant"?"物流と市場を開き、双方の産業を伸ばしたい。":"互いの地域資源を活かせる交易協定を提案する。";
    const line=logAIDiplomacy(id,other,dialogue,"trade");
-   S.aiTreasury[id]=Math.max(0,S.aiTreasury[id]-2);rememberAIDecision(id,PREFS[other].name+"と交易。関係値を改善。");
+   S.aiTreasury[id]=Math.max(0,S.aiTreasury[id]-2);rememberAIDecision(id,PREFS[other].name+"と交易。交易を進める。");
    if(Math.random()<.7)ev.push({k:"worldAI",cap:line,e:"💱",art:"econ",body:p.name+"と"+PREFS[other].name+"の交易で双方の経済が成長した。"});
   }else if(action==="treaty"&&target){
    const other=target.owner,rel=aiPairRelation(id,other),bonus=(trait==="loyal"||trait==="crafty")?.12:0;
@@ -1267,7 +1294,6 @@ async function aiPhase(ev){
   let def=S.mil[tgt]*.6+rnd(0,14);if(S.owner[tgt]===S.player)def+=(S.defBoost||0);
   if(atk>def){
    const prev=S.owner[tgt];S.owner[tgt]=b.owner;S.mil[tgt]=Math.round(S.mil[tgt]*.9);
-   S.rel[b.owner]=clamp(S.rel[b.owner]-6,-100,100);out.attacks.push({win:true,by:b.owner,tile:tgt,prev:prev});
    if(prev===S.player){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
    ev.push({k:"ai",cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
   }else{
@@ -1352,104 +1378,117 @@ function ensureChat(id){ S.chat[id]=S.chat[id]||[]; return S.chat[id]; }
 function sendChat(){
   const inp=document.getElementById("chat-input");
   const txt=inp.value.trim(); if(!txt||S.over) return;
-  const target=SEL; if(target===null){toast("先に地図から県を選べ。");return;}
+  const target=SEL; if(target===null){toast("先に「県を選ぶ」から会話相手を選んでください。");return;}
   const c=ensureChat(target);
   c.push({who:"me",text:txt,day:S.day});
   inp.value=""; renderChat();
   const body=document.getElementById("chat-body");
   const tp=document.createElement("div"); tp.className="typing"; tp.textContent="● ● ●"; body.appendChild(tp);
   body.scrollTop=body.scrollHeight;
-  Promise.resolve(respondTo(target,txt)).then(r=>{
+  Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
-    c.push({who:"them",text:r.text,day:S.day,fx:r.fx});
+    c.push({who:"them",text:r.text,day:S.day});
     renderChat(); save();
-  }).catch(()=>{ tp.remove(); const r=replyTo(target,txt);
-    c.push({who:"them",text:r.text,day:S.day,fx:r.fx}); renderChat(); save(); });
+  }).catch(err=>{
+    console.warn("chat reply fallback",err);
+    tp.remove();
+    const r=replyTo(target,txt,c);
+    c.push({who:"them",text:r.text,day:S.day});
+    renderChat(); save();
+  });
 }
-function maybeIncomingChat(ai){
-  const cand=blocs().filter(b=>b.owner!==S.player&&!S.ally[b.owner]);
-  if(!cand.length||Math.random()>0.65) return;
-  const b=cand[Math.floor(Math.random()*Math.min(4,cand.length))];
-  const id=b.owner, tr=PREFS[id].tr;
-  if(S.rel[id]<-25){
-    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
-      text:pick(["前線が動いた。覚悟はできている。","我が領に手を出すなら、返り血を浴びるのはそちらだ。","兵を退け。でなければ、こちらの流儀で行く。"])});
-  }else if(S.rel[id]>20){
-    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
-      text:pick(["この混乱を共に生き延びたい。話をしよう。","そちらの動き、悪くない。互いに利のある形を探らぬか。","交易の窓口を開けよう。兵より銭だ。"])});
+function maybeIncomingChat(){ /* 自動の定型メッセージは送らない */ }
+/* ================= 会話内容を読む内蔵AI ================= */
+function chatHash(text){
+  let h=2166136261;
+  for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}
+  return h>>>0;
+}
+function freshChatLine(lines,history,seed){
+  const recent=(history||[]).filter(m=>m.who==="them").slice(-6).map(m=>m.text);
+  const start=chatHash(seed)%lines.length;
+  for(let n=0;n<lines.length;n++){
+    const line=lines[(start+n)%lines.length];
+    if(!recent.includes(line))return line;
+  }
+  return lines[start];
+}
+function replyTo(id,txt,history=[]){
+  const p=PREFS[id],clean=String(txt||"").trim(),feature=p.f||"地域の特色";
+  const greetings=/こんにちは|こんにちわ|こんばんは|おはよう|やあ|はじめまして|初めまして|ごきげんよう/;
+  const thanks=/ありがとう|感謝|助かった|助かる|礼を言/;
+  const apology=/ごめん|すまない|申し訳|失礼しました|悪かった/;
+  const rude=/失礼|無礼|馬鹿|ばか|嫌い|ふざけ|黙れ|うるさい/;
+  const asksAbout=/歴史|由来|名物|名産|特産|観光|名所|文化|特徴|どんな県|何が有名/;
+  const asksQuestion=/\?|？|どう思う|教えて|何が|なぜ|いつ|どこ|誰|どんな|説明して/;
+  const proposals=/同盟|協力|手を組|連携|停戦|協定|会談|話し合|相談/;
+  const commerce=/交易|貿易|取引|物流|売買|輸出|輸入/;
+  const recent=history||[];
+  const seed=clean+"|"+recent.length+"|"+id;
+  let lines=[];
+  if(greetings.test(clean)){
+    lines=[
+      "こんにちは。声をかけてくれてありがとう。今日は何を話そうか。",
+      "こんにちは。こちらは"+p.name+"です。気軽に話してくれて構いません。",
+      "やあ、こんにちは。まずはゆっくり話そう。何か聞きたいことはある？",
+      "こんにちは。今日はどんな話題から始めようか。"
+    ];
+  }else if(thanks.test(clean)){
+    lines=[
+      "どういたしまして。役に立てたならよかった。次の話も聞かせてほしい。",
+      "礼には及ばない。こちらも話せてよかった。",
+      "ありがとう。その言葉は受け取っておこう。"
+    ];
+  }else if(apology.test(clean)){
+    lines=[
+      "謝ってくれたことは分かった。何があったのか、落ち着いて話してみよう。",
+      "気にしすぎなくていい。ここからどうするかを一緒に考えよう。",
+      "謝罪は受け取った。大事なのは、次にどうするかだ。"
+    ];
+  }else if(rude.test(clean)){
+    lines=[
+      "その言い方には賛成できない。何が気に入らなかったのか、具体的に聞かせてほしい。",
+      "感情的になる前に、問題になっている点を整理しよう。",
+      "こちらにも言い分はある。言葉を選んで、何が問題か話し合おう。"
+    ];
+  }else if(asksAbout.test(clean)){
+    lines=[
+      p.name+"の特徴としてまず挙げたいのは「"+feature+"」だ。詳しい話なら、歴史・文化・産業のどれを知りたいか教えてほしい。",
+      "この県を語るうえで「"+feature+"」は外せない。知りたい時代やテーマを絞れば、そこから話を進められる。",
+      "一言でまとめるなら「"+feature+"」がこの県らしさの一つだ。どの点を掘り下げようか。"
+    ];
+  }else if(proposals.test(clean)){
+    lines=[
+      "提案の内容は分かった。条件と、こちらにどんな利点があるのかをもう少し聞かせてほしい。",
+      "協力を考える余地はある。まず目的と、互いに守る約束をはっきりさせよう。",
+      "話し合いには応じよう。結論を急がず、具体的な条件から確認したい。"
+    ];
+  }else if(commerce.test(clean)){
+    lines=[
+      "交易の話だな。何をやり取りするのか、輸送方法や条件も含めて考えたい。",
+      "経済面での協力は検討できる。品目や規模をもう少し具体的にしてくれ。",
+      "商いの提案として受け取った。双方に無理のない条件を探そう。"
+    ];
+  }else if(asksQuestion.test(clean)){
+    const short=clean.length>42?clean.slice(0,42)+"…":clean;
+    lines=[
+      "質問は「"+short+"」ということだな。今ある情報で答えられる部分を整理する。もう少し条件があれば教えてほしい。",
+      "聞きたい点は分かった。前提を確認してから答えたいので、対象や時期を少し具体的にしてくれ。",
+      "その点は大切な質問だ。何についての判断を優先したいか、もう一つ手がかりをもらえるだろうか。"
+    ];
   }else{
-    ensureChat(id).push({who:"them",day:S.day,fx:"関係 "+S.rel[id],
-      text:pick(["周辺が騒がしい。そちらの出方次第で、こちらの向きも変わる。","今は静観している。だが状況次第だ。","地図が塗り替わる時は、必ず誰かが裏切るものだ。"])});
+    const short=clean.length>48?clean.slice(0,48)+"…":clean;
+    lines=[
+      "「"+short+"」という話だな。こちらはその内容を踏まえて考えたい。特に大事にしたい点はどこだろう。",
+      "言いたいことは受け取った。こちらの立場からも考えるので、目的や希望をもう少し聞かせてほしい。",
+      "なるほど。その話について、まず何を決めたいのかを整理しよう。"
+    ];
   }
-}
-/* ================= 外交返答（ルールベース） ================= */
-const POS=/友好|協力|同盟|助け|和平|交易|信頼|敬意|尊敬|ありがと|感謝|共に|一緒/;
-const NEG=/攻撃|屈服|降伏|支配|従え|脅|殺|滅ぼ|叩き|潰|服従|最後通牒|壊滅/;
-const ASK=/教え|伺|聞かせ|どう|いかが|意見|助言|提案/;
-
-function actorOf(id){ return S.owner[id]; }
-function relOf(id){ return S.rel[id]; }
-
-function replyTo(id,txt){
-  const real=actorOf(id);
-  const P=PREFS[real], tr=P.tr, me=PREFS[S.player];
-  const pl=findPlaces(txt), intents=detectIntents(txt);
-  const main=intents[0]||(ASK.test(txt)?"invite":"invite");
-  let dRel=0, fxExtra=[];
-  const pos=POS.test(txt), neg=NEG.test(txt);
-  if(pos) dRel+=5; if(neg) dRel-=10;
-  if(real===S.player) return {text:"……これは我が県である。誰に語りかけている?",fx:""};
-
-  // 同盟の成立判定
-  let alliedNow=false;
-  if(main==="ally"&&!S.ally[real]&&S.rel[real]>=8&&relOf(real)>-20){
-    S.ally[real]=true; alliedNow=true; dRel+=14; fxExtra.push("盟約成立");
-  }
-  // 交易
-  if(main==="trade"){
-    const g=Math.round(8+P.eco*0.18+relOf(real)*0.12);
-    if(relOf(real)>-30){ S.funds+=g; dRel+=6; fxExtra.push("資金+"+g+"億"); }
-  }
-  // 工作への反応
-  if(main==="sabotage"&&relOf(real)>-20){ S.mil[real]=Math.max(20,S.mil[real]-3); dRel-=8; fxExtra.push(P.name+"兵力-3"); }
-  // 攻撃を宣言された場合
-  if(neg&&pl.some(p=>actorOf(p.id)===real)){ dRel-=8; fxExtra.push("警戒を強めた"); }
-
-  S.rel[real]=clamp(S.rel[real]+dRel,-100,100);
-  const r=S.rel[real];
-
-  // 文生成
-  const v=V[tr];
-  const open=(neg?pick(v.lo):r>35?pick(v.hi):pick(v.mid));
-  let core="";
-  const key=main==="ally"?"ally":main==="trade"?"trade":main==="sabotage"?"sabo":
-            neg?"threat":main==="demand"?"demand":main==="attack"?"threat":null;
-  if(key&&v[key]) core=pick(v[key]);
-  if(!core) core=pick(v.mid);
-
-  const ctx=pick([
-    `${P.name}は${P.f}を持つ。${TR_NAME[tr]}の気質は、そう簡単には変わらぬ。`,
-    `${P.f}——これが我が県の背骨だ。`,
-    `${P.name}を${TR_NAME[tr]}と評するのは正しい。`,
-    `地理が我が県の命運を決めてきた。${P.f}、そこに誇りがある。`
-  ]);
-
-  const placeReply=pl.length?`${pl[0].w}のことか。${pick([
-    "あの地はこちらからも見える。動かせば分かるはずだ。",
-    "その名を出した以上、詮索は覚悟の上だろう。",
-    "その地の者たちは、我が県の旗を覚えている。"
-  ])}`:"";
-
-  const closeTxt=neg?pick(["返答は一度だけだ。","これ以上は言葉が足りぬ。兵で語ろう。"])
-    :r>30?pick(["良い話だ。続けよう。","条件を詰めたい。書面を寄越せ。"])
-    :pick(["持ち帰って検討する。","急かすな。こちらの都合がある。","三日待て。"]);
-
-  const body=[open,core,placeReply,ctx,closeTxt].filter(Boolean).join(" ");
-  const fxParts=[];
-  if(dRel) fxParts.push(`関係 ${dRel>0?"+":""}${dRel} → ${r}`);
-  fxExtra.forEach(x=>fxParts.push(x));
-  if(alliedNow) S.log.push({day:S.day,turn:S.turn,txt:`<b>${P.name}</b>と同盟を締結。`});
-  return {text:body,fx:fxParts.join(" ／ ")};
+  let answer=freshChatLine(lines,recent,seed);
+  if(p.tr==="proud"&&rude.test(clean))answer="その言い方は看過できない。"+answer;
+  if(p.tr==="cautious"&&proposals.test(clean))answer="条件を確かめたうえで判断したい。"+answer;
+  if(p.tr==="merchant"&&commerce.test(clean))answer="利益と負担の釣り合いを見よう。"+answer;
+  return {text:answer,fx:""};
 }
 
 /* ---- 外部AI（OpenAI互換） ---- */
@@ -1464,125 +1503,142 @@ function gameSnapshotFor(id){
     player:{name:PREFS[S.player].name,funds:S.funds,troops:S.troops,morale:S.morale,
       tiles:playerTiles().map(i=>PREFS[i].name)},
     you:{name:PREFS[id].name,personality:TR_NAME[PREFS[id].tr],personality_note:TR_DESC[PREFS[id].tr],
-      feature:PREFS[id].f,relation:S.rel[id],military:S.mil[id],economy:S.eco[id],
-      territory:S.owner.reduce((a,o,i)=>a+(o===id?[PREFS[i].name]:[]),[]).flat()},
-    standings:blocs().slice(0,8).map(b=>({name:PREFS[b.owner].name,tiles:b.tiles.length,power:b.power}))
+      feature:PREFS[id].f,military:S.mil[id],economy:S.eco[id],
+      territory:S.owner.reduce((a,o,i)=>a.concat(o===id?[PREFS[i].name]:[]),[])}
   };
 }
-
-async function aiReply(id,txt){
-  const c=aiCfg();
-  const snap=gameSnapshotFor(id);
-  const sys=`あなたは日本の都道府県を擬人化した大戦略シミュレーションの登場人物「${PREFS[id].name}」です。
+async function aiReply(id,txt,history=[]){
+  const c=aiCfg(),snap=gameSnapshotFor(id);
+  const sys=`あなたは日本の都道府県を擬人化したゲーム内の会話相手「${PREFS[id].name}」です。
 性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）
-地理・歴史: ${PREFS[id].f}
-一人称で、日本語で、2〜4文。時代がかった簡潔な口調。相手は「${PREFS[S.player].name}」。
-必ず次のJSONだけを返す: {"text":"台詞","rel_delta":-20..20の整数,"effects":{"funds":整数,"their_military":整数,"ally":true/false}}
-rel_deltaは相手への関係値の変化。台詞のみでなく、地理や歴史を踏まえた具体的な言及を必ず1つ入れる。`;
-  const user=`ゲーム状況JSON: ${JSON.stringify(snap)}\n\n相手の発言: ${txt}`;
+地域の情報: ${PREFS[id].f}
+必ず直前の発言の意味を読み、会話の流れに沿って自然な日本語で返答してください。
+挨拶には挨拶で返す。質問には質問の答えを返す。謝罪・感謝・提案・雑談はそれぞれ内容に沿って返す。
+毎回、県の歴史や特徴を無理に持ち出さない。定型句、「三日待て」、同じ言い回しの繰り返しは禁止。
+具体的な歴史上の事実がデータにない場合は作らない。関係値・好感度の数字を使わず、会話だけを行う。
+相手は「${PREFS[S.player].name}」。1〜3文。JSONだけ返す: {"text":"返答"}`;
+  const messages=[{role:"system",content:sys}];
+  (history||[]).slice(-13,-1).forEach(m=>{
+    messages.push({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,700)});
+  });
+  messages.push({role:"user",content:"ゲーム状況: "+JSON.stringify(snap)+"\n直近の発言: "+txt});
   const res=await fetch(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
     method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.key},
-    body:JSON.stringify({model:c.model,temperature:0.9,
-      messages:[{role:"system",content:sys},{role:"user",content:user}],
-      response_format:{type:"json_object"}})
+    body:JSON.stringify({model:c.model,temperature:.65,max_tokens:350,
+      messages:messages,response_format:{type:"json_object"}})
   });
-  if(!res.ok) throw new Error("HTTP "+res.status);
-  const j=await res.json();
-  const raw=j.choices[0].message.content;
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const j=await res.json(),raw=j?.choices?.[0]?.message?.content||"";
   const o=JSON.parse(raw.replace(/```json|```/g,"").trim());
-  return o;
+  if(!o.text)throw new Error("empty reply");
+  return String(o.text).slice(0,700);
 }
-
-async function respondTo(id,txt){
-  const real=actorOf(id);
+async function respondTo(id,txt,history=[]){
   if(aiOn()){
-    try{
-      const o=await aiReply(real,txt);
-      const d=clamp(Number(o.rel_delta)||0,-20,20);
-      S.rel[real]=clamp(S.rel[real]+d,-100,100);
-      const fx=[];
-      if(d)fx.push(`関係 ${d>0?"+":""}${d} → ${S.rel[real]}`);
-      const e=o.effects||{};
-      if(e.funds){ S.funds=Math.max(0,S.funds+Number(e.funds)); fx.push(`資金 ${e.funds>0?"+":""}${e.funds}億`);}
-      if(e.their_military){ S.mil[real]=clamp(S.mil[real]+Number(e.their_military),15,100); fx.push(`${PREFS[real].name}兵力 ${e.their_military}`);}
-      if(e.ally){ S.ally[real]=true; fx.push("盟約成立"); }
-      return {text:String(o.text||"").slice(0,600),fx:fx.join(" ／ ")};
-    }catch(err){
-      const fb=replyTo(id,txt);
-      return {text:fb.text,fx:(fb.fx?fb.fx+" ／ ":"")+"AI接続失敗→内蔵エンジンで応答"};
-    }
+    try{return {text:await aiReply(id,txt,history),fx:""};}
+    catch(err){console.warn("LLM chat failed; use local semantic AI",err);}
   }
-  return replyTo(id,txt);
+  return replyTo(id,txt,history);
 }
-const ORDER_INTENT_WORDS=[
- ["attack",/攻め|侵攻|攻撃|攻略|制圧|進出|取り込/],
- ["ally",/同盟|協定|手を組|連携|協力関係/],
- ["trade",/交易|貿易|取引|物流協定|交易路/],
- ["invest",/投資|経済|産業|開発|整備|発展|インフラ|企業|教育|観光/],
- ["recruit",/徴兵|兵力|増員|軍備|兵を集/],
- ["defense",/防衛|守備|防備|防衛線|国境を固/],
- ["recon",/偵察|調査|情報収集|調べ|視察/],
- ["sabotage",/工作|妨害|攪乱|内通/],
- ["threat",/脅|圧力|警告|最後通牒/],
- ["demand",/要求|譲れ|渡せ|提供させ/],
- ["invite",/会談|会議|交渉|相談|提案|打ち合わせ|話し合/]
+const ORDER_SEMANTIC_RULES=[
+ {intent:"attack",re:/侵攻|攻め込|攻め|攻撃|攻略|制圧|占領|奪取/g},
+ {intent:"ally",re:/同盟|手を組|協力|連携|不可侵|停戦|相互支援/g},
+ {intent:"trade",re:/交易|貿易|取引|物流|輸出|輸入|市場を開/g},
+ {intent:"invest",re:/投資|経済(?:を|の)?強化|開発|整備|建設|発展|育成|インフラ/g},
+ {intent:"recruit",re:/徴兵|兵力(?:を|の)?増強|増員|募兵|兵を集|軍備/g},
+ {intent:"defense",re:/防衛|守備|防備|守りを固|国境を固|要塞/g},
+ {intent:"recon",re:/偵察|調査|情報収集|調べ|視察|内情を探/g},
+ {intent:"sabotage",re:/工作|妨害|攪乱|内通/g},
+ {intent:"threat",re:/威圧|脅し|圧力|警告|最後通牒/g},
+ {intent:"demand",re:/要求|譲れ|渡せ|提供させ|差し出せ/g},
+ {intent:"invite",re:/会談|会議|交渉|相談|提案|打ち合わせ|話し合/g}
 ];
+const ORDER_REASONS={
+ attack:"領土への攻勢を指示として読み取り、対象と前線を確認します。",
+ ally:"協力・同盟の提案として読み取り、相手と条件を確認します。",
+ trade:"交易・物流の提案として読み取り、経済行動を行います。",
+ invest:"地域の開発・整備を優先する指示として読み取りました。",
+ recruit:"兵力を増やす指示として読み取りました。",
+ defense:"自領や国境の防衛を優先する指示として読み取りました。",
+ recon:"対象の情報を集める指示として読み取りました。",
+ sabotage:"対象への工作を指示として読み取りました。",
+ threat:"外交的な圧力をかける指示として読み取りました。",
+ demand:"相手へ条件・譲歩を求める指示として読み取りました。",
+ invite:"会談・交渉を行う指示として読み取りました。",
+ clarify:"実行する行動を特定できませんでした。目的や対象をもう少し具体的にしてください。"
+};
 function localOrderPlan(text){
- const hits=ORDER_INTENT_WORDS.filter(x=>x[1].test(text));
- const intent=hits.length?hits[0][0]:"invest",found=findPlaces(text);
- let target=found.length?found[0].id:null;
- if(target===null&&SEL!==null&&SEL!==S.player)target=SEL;
- const reasons={
-  attack:"対象との距離と前線を確認し、領土拡大を優先する指示として解釈しました。",
-  ally:"相手との関係を確認し、同盟・相互協力の提案として解釈しました。",
-  trade:"経済的な利益を重視し、交易・物流の拡大として解釈しました。",
-  invest:"自領の中で発展余地が大きい地域への投資・政策として解釈しました。",
-  recruit:"軍備・兵力を増強する指示として解釈しました。",
-  defense:"国境と自領の安全を優先する指示として解釈しました。",
-  recon:"対象地域の状況を確認する指示として解釈しました。",
-  sabotage:"対象への工作を試みる指示として解釈しました。",
-  threat:"強い外交的圧力をかける指示として解釈しました。",
-  demand:"相手に条件や譲歩を求める指示として解釈しました。",
-  invite:"外交交渉・会談を行う指示として解釈しました。"
- };
- return {intent:intent,target:target,reason:reasons[intent],source:"内蔵AI解釈"};
+ const found=findPlaces(text),all=[];
+ for(const rule of ORDER_SEMANTIC_RULES){
+  rule.re.lastIndex=0;let m;
+  while((m=rule.re.exec(text))!==null){
+   const after=text.slice(m.index+m[0].length,m.index+m[0].length+9);
+   const before=text.slice(Math.max(0,m.index-7),m.index);
+   if(/^(?:しない|せず|せずに|しなくて|をやめ|はやめ|は禁止)/.test(after)||/(?:しない|せずに|やめて|禁止)$/.test(before))continue;
+   all.push({intent:rule.intent,at:m.index,word:m[0]});
+   if(!m[0].length)rule.re.lastIndex++;
+  }
+ }
+ all.sort((a,b)=>a.at-b.at);
+ const unique=[];
+ for(const hit of all){if(!unique.length||unique[unique.length-1].intent!==hit.intent)unique.push(hit);}
+ const selected=unique.slice(0,3);
+ if(!selected.length)return {intent:"clarify",target:null,reason:ORDER_REASONS.clarify,steps:[{intent:"clarify",target:null,reason:ORDER_REASONS.clarify}],source:"内蔵AI・意味解析"};
+ const steps=selected.map(hit=>{
+  const nearest=found.slice().sort((a,b)=>Math.abs(a.at-hit.at)-Math.abs(b.at-hit.at))[0];
+  const target=nearest?nearest.id:(SEL!==null&&SEL!==S.player?SEL:null);
+  return {intent:hit.intent,target:target,reason:ORDER_REASONS[hit.intent]};
+ });
+ return {intent:steps[0].intent,target:steps[0].target,reason:steps.map(x=>x.reason).join(" "),steps:steps,source:"内蔵AI・意味解析"};
 }
 async function planPlayerDirective(text){
  const fallback=localOrderPlan(text),cfg=aiCfg();
  if(!aiOn())return fallback;
  try{
   const snapshot=gameSnapshotFor(S.player);
-  const prompt="あなたは都道府県国家シミュレーションの作戦参謀AIです。プレイヤーの自由文指示を読み、実行可能なゲーム内行動へ変換します。"+
-   "利用可能な行動: attack, ally, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite。"+
-   "対象県は日本の47都道府県名から一つ選びます。不明ならnull。現状に反する命令や強制的な結果を捏造しないでください。JSONだけ返してください。"+
-   '形式: {"intent":"上記のいずれか","target":"都道府県名またはnull","reason":"日本語で短い判断理由","reply":"短い説明"}'+
-   "現在の世界: "+JSON.stringify(snapshot)+" プレイヤーの指示: "+text;
+  const prompt="日本語の自然文によるゲーム指示を意味で解釈してください。単語の一致だけで決めず、文脈・否定・条件・対象県・複数の依頼を読み取ります。"+
+   "利用可能なintent: attack, ally, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite, clarify。"+
+   "複数の行動が明記されている場合は、重要な順に最大3件をactionsに分ける。否定された行動は実行しない。曖昧ならclarifyを返す。"+
+   "対象は47都道府県の名前またはnull。ゲーム内にない結果を捏造しない。JSONだけ返してください。"+
+   '形式: {"actions":[{"intent":"上記","target":"都道府県名またはnull","reason":"実行判断の短い説明"}]}'+
+   "世界の状況: "+JSON.stringify(snapshot)+"\nプレイヤーの指示: "+text;
   const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
    method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
-   body:JSON.stringify({model:cfg.model,temperature:.25,response_format:{type:"json_object"},
-    messages:[{role:"system",content:"あなたはゲーム内の作戦参謀AIです。必ずJSONだけを返してください。"},{role:"user",content:prompt}]})
+   body:JSON.stringify({model:cfg.model,temperature:.15,max_tokens:600,response_format:{type:"json_object"},
+    messages:[{role:"system",content:"あなたは日本語の意図を理解するゲーム参謀AIです。JSONだけを返してください。"},{role:"user",content:prompt}]})
   });
   if(!response.ok)throw new Error("HTTP "+response.status);
   const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
-  const plan=JSON.parse(raw.trim()),allowed=["attack","ally","trade","invest","recruit","defense","recon","sabotage","threat","demand","invite"];
-  if(!allowed.includes(plan.intent))throw new Error("unknown intent");
-  let target=null;
-  if(typeof plan.target==="number"&&plan.target>=0&&plan.target<47)target=plan.target;
-  else if(typeof plan.target==="string"){
-   const clean=plan.target.replace(/[都府県]$/,"");
-   if(BY_NAME[clean])target=BY_NAME[clean].id;
-   else if(ALIAS_MAP[plan.target]!==undefined)target=ALIAS_MAP[plan.target];
+  const parsed=JSON.parse(raw.replace(/```json|```/g,"").trim());
+  const allowed=new Set([...ORDER_SEMANTIC_RULES.map(x=>x.intent),"clarify"]);
+  const rawSteps=Array.isArray(parsed.actions)?parsed.actions:[parsed];
+  const steps=[];
+  for(const item of rawSteps.slice(0,3)){
+   if(!allowed.has(item.intent))continue;
+   let target=null;
+   if(typeof item.target==="number"&&item.target>=0&&item.target<47)target=item.target;
+   else if(typeof item.target==="string"){
+    const clean=item.target.replace(/[都府県]$/,"");
+    if(BY_NAME[clean])target=BY_NAME[clean].id;
+    else if(ALIAS_MAP[item.target]!==undefined)target=ALIAS_MAP[item.target];
+   }
+   if(target===null){
+    const match=findPlaces(text);
+    target=match.length?match[0].id:fallback.target;
+   }
+   steps.push({intent:item.intent,target:target,reason:String(item.reason||ORDER_REASONS[item.intent]||"指示を解釈しました。").slice(0,180)});
   }
-  if(target===null)target=fallback.target;
-  return {intent:plan.intent,target:target,reason:String(plan.reason||fallback.reason).slice(0,180),
-   reply:String(plan.reply||"作戦を整理しました。").slice(0,220),source:"外部AI"};
+  if(!steps.length)throw new Error("no valid actions");
+  return {intent:steps[0].intent,target:steps[0].target,reason:steps.map(x=>x.reason).join(" "),steps:steps,source:"外部AI（LLM）"};
  }catch(err){
-  return {...fallback,reason:fallback.reason+" 外部AIに接続できなかったため、内蔵AIで処理します。"};
+  console.warn("instruction LLM failed; semantic fallback",err);
+  return {...fallback,reason:fallback.reason+" 外部AIが応答できなかったため内蔵AIで判断しました。"};
  }
 }
 function executePlannedDirective(plan,originalText){
  const command={attack:"侵攻",ally:"同盟",trade:"交易",recruit:"徴兵",defense:"防衛",
   recon:"偵察",sabotage:"工作",threat:"威圧",demand:"要求",invite:"会談"};
+ if(plan.intent==="clarify")return {msg:"AI判断：指示の目的を特定できませんでした。実行したい行動と対象をもう少し具体的に書いてください。",ev:[]};
  if(plan.intent==="invest"){
   const owned=playerTiles();
   if(!owned.length)return {msg:"自領がないため投資を実行できません。",ev:[]};
@@ -1719,11 +1775,10 @@ function renderMap(){
 }
 
 function showTip(ev,id){
-  const p=PREFS[id], own=PREFS[S.owner[id]];
-  const r=S.rel[id];
+  const p=PREFS[id],own=PREFS[S.owner[id]];
   const t=$("tip");
   t.innerHTML=`<b>${p.name}</b>${S.owner[id]===id?"":"（"+own.name+"領）"}<br>
-    支配: ${own.name}／関係 <b>${r}</b><br>
+    支配: ${own.name}<br>
     兵力 ${S.mil[id]} ／ 経済 ${S.eco[id]}<br>
     <span style="opacity:.75">${TR_NAME[p.tr]}・${p.f}</span>`;
   t.style.left=Math.min(ev.clientX+12,innerWidth-250)+"px";
@@ -1733,33 +1788,53 @@ function showTip(ev,id){
 function hideTip(){ $("tip").classList.remove("on"); }
 
 /* ---------- チャット ---------- */
+function openChatPicker(){
+  const grid=$("chat-picker-grid");
+  grid.innerHTML=PREFS.map(p=>{
+    const ruler=S.owner[p.id],state=ruler===p.id?"独立勢力":PREFS[ruler].name+"の勢力下";
+    return `<button class="chat-pref-btn ${SEL===p.id?"chosen":""}" onclick="startChatWith(${p.id})">
+      <b>${p.name}</b><span>${state}</span><small>${TR_NAME[p.tr]}</small><em>チャット開始 →</em>
+    </button>`;
+  }).join("");
+  openModal("m-chat-picker");
+}
+function startChatWith(id){
+  if(!Number.isInteger(id)||id<0||id>=PREFS.length)return;
+  SEL=id;
+  const c=ensureChat(id);
+  if(!c.length)c.push({who:"them",day:S.day,text:`${PREFS[id].name}です。話を始めましょう。今日は何について話しますか。`});
+  closeModal("m-chat-picker");
+  renderAll();
+  focusChat();
+}
 function renderChatHead(){
   const el=$("chat-head");
-  if(SEL===null){ el.innerHTML=`<div class="dim" style="font-size:11.5px">地図の県をクリックして交渉を始める</div>`; return; }
-  const real=actorOf(SEL), p=PREFS[real];
-  const r=S.rel[real];
+  if(SEL===null){
+    el.innerHTML=`<div class="dim" style="font-size:11.5px">「県を選ぶ」から会話相手を選んでください。</div><button class="btn sm chat-pick" onclick="openChatPicker()">県を選ぶ</button>`;
+    return;
+  }
+  const p=PREFS[SEL],ruler=S.owner[SEL];
+  const status=ruler===SEL?"独立勢力":PREFS[ruler].name+"の勢力下";
   el.innerHTML=`
     <div class="sw" style="background:linear-gradient(${p.color},${p.dark})">🏳</div>
-    <div><div class="nm">${p.name}${S.ally[real]?" <span style='font-size:9px;color:#8a6a45'>同盟</span>":""}</div>
-      <div class="sub">${TR_NAME[p.tr]}${real!==SEL?` ／ ${PREFS[SEL].name}は${p.name}領`:""}</div></div>
-    <div class="rel">関係<b>${r}</b><div style="margin-top:2px">兵力 ${S.mil[real]}</div></div>`;
+    <div class="chat-identity"><div class="nm">${p.name}</div>
+      <div class="sub">${TR_NAME[p.tr]} ／ ${status}</div></div>
+    <button class="btn sm chat-pick" onclick="openChatPicker()">県を選ぶ</button>`;
 }
 function renderChat(){
   const el=$("chat-body");
-  if(SEL===null){ el.innerHTML=`<div class="dim" style="font-size:11.5px;padding:6px">県を選ぶと、ここで自由文の外交ができる。<br><br>例：「${PREFS[S.player].name}と手を組まないか。九州の北半分はそちらに任せる」</div>`; return; }
-  const real=actorOf(SEL);
-  const c=ensureChat(real);
-  if(!c.length){
-    c.push({who:"them",day:S.day,fx:"関係 "+S.rel[real],
-      text:`${PREFS[real].name}だ。${PREFS[real].f}——この地を背負って立っている。何の用か。`});
+  if(SEL===null){
+    el.innerHTML=`<div class="dim" style="font-size:11.5px;padding:6px">「県を選ぶ」を押すと、47都道府県すべてと個別に会話を始められます。</div>`;
+    return;
   }
+  const real=SEL,c=ensureChat(real);
+  if(!c.length)c.push({who:"them",day:S.day,text:`${PREFS[real].name}です。話を始めましょう。今日は何について話しますか。`});
   el.innerHTML=c.map(m=>`${m.who==="them"?`<div class="divider">${dateStr(m.day)}</div>`:""}
     <div class="msg ${m.who==="me"?"me":""}">
       <div class="who">${m.who==="me"?PREFS[S.player].name:PREFS[real].name}</div>
       ${esc(m.text)}
-      ${m.fx?`<div class="fx">${m.fx}</div>`:""}
     </div>`).join("")+
-    `<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— ${dateStr(S.day)} ／ ${aiOn()?"外部AI接続中":"内蔵エンジン"} —</div>`;
+    `<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— ${dateStr(S.day)} ／ ${aiOn()?"外部AI（LLM）接続設定あり":"内蔵AI・意味解析"} —</div>`;
   el.scrollTop=el.scrollHeight;
 }
 
@@ -1798,14 +1873,13 @@ function openStats(){
       <div><span class="dim">収入</span> <b>${incomeNow()}</b>億/日</div>
       <div><span class="dim">前線</span> <b>${frontsOf(S.player).length}</b></div>
     </div>
-    <table class="st"><thead><tr><th>#</th><th>勢力</th><th>支配</th><th>兵力</th><th>経済</th><th>総合力</th><th>関係</th></tr></thead><tbody>
+    <table class="st"><thead><tr><th>#</th><th>勢力</th><th>支配</th><th>兵力</th><th>経済</th><th>総合力</th></tr></thead><tbody>
     ${bl.map((b,i)=>{const p=PREFS[b.owner];
       return `<tr><td class="num">${i+1}</td>
         <td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};border:1px solid ${p.dark};margin-right:5px"></span>
         <b>${p.name}</b>${b.owner===S.player?' <span class="dim">（自県）</span>':""}<div class="dim" style="font-size:10px">${TR_NAME[p.tr]}</div></td>
         <td class="num">${b.tiles}</td><td class="num">${b.mil}</td><td class="num">${b.eco}</td>
-        <td><div class="bar"><i style="width:${Math.round(b.power/maxP*100)}%"></i></div></td>
-        <td class="num">${b.owner===S.player?"—":S.rel[b.owner]}</td></tr>`;}).join("")}
+        <td><div class="bar"><i style="width:${Math.round(b.power/maxP*100)}%"></i></div></td></tr>`;}).join("")}
     </tbody></table>
     <div class="dim" style="font-size:10.5px;margin-top:10px">全47県中、${bl.length}勢力が生き残っている。</div>`;
   openModal("m-stats");
@@ -1850,11 +1924,11 @@ function openHelp(){
   <tr><td>国境を固める</td><td>防衛</td><td>民心+6、被侵攻に強い</td></tr>
   </tbody></table>
   <h3 style="font-size:12.5px;margin:14px 0 5px">3. 外交チャット</h3>
-  <p style="font-size:12px;line-height:1.9;margin:0">地図の県をクリックすると右側で対話できる。各県は地理・歴史・性格（武闘派／慎重派／商魂／誇り高き者／堅忍／日和見／律儀／策謀家）に基づいて返答し、関係値が変化する。</p>
+  <p style="font-size:12px;line-height:1.9;margin:0">地図の県をクリックすると右側で対話できる。各県は地理・歴史・性格（武闘派／慎重派／商魂／誇り高き者／堅忍／日和見／律儀／策謀家）と直前までの会話を踏まえて返答する。</p>
   <h3 style="font-size:12.5px;margin:14px 0 5px">4. 常時稼働するAIワールド</h3>
   <p style="font-size:12px;line-height:1.9;margin:0">ゲーム開始直後からAI世界が常時稼働する。プレイヤーは自由文で指示し、参謀AIが意図・対象・実行可能性を判断してゲーム内行動へ変換する。他の46県も、それぞれの目標・性格・資金・記憶・外交関係から独立して政策・交易・協定・防衛・軍備を判断する。</p>
   <h3 style="font-size:12.5px;margin:14px 0 5px">5. 連動するシステム</h3>
-  <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、関係値、記録すべてに同時に反映される。47県すべてを支配すれば統一、自県を失えば滅亡。</p>`;
+  <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、記録に同時に反映される。47県すべてを支配すれば統一、自県を失えば滅亡。</p>`;
   openModal("m-help");
 }
 
@@ -1863,7 +1937,7 @@ function openSettings(){
   $("settings-body").innerHTML=`
     <div class="field"><label>外部AI（OpenAI互換API）を使う</label>
       <div class="switch"><input type="checkbox" id="s-enabled" ${c.enabled?"checked":""}>
-        <span style="font-size:11.5px">有効にすると外交の返答をLLMが生成（失敗時は内蔵エンジンに自動フォールバック）</span></div>
+        <span style="font-size:11.5px">有効にすると会話と指示をLLMが文脈付きで解釈（失敗時は内蔵の意味解析AIに切り替え）</span></div>
     </div>
     <div class="field"><label>エンドポイント</label>
       <input type="text" id="s-endpoint" value="${esc(c.endpoint||"https://api.openai.com/v1")}" placeholder="https://api.openai.com/v1">
@@ -1883,7 +1957,7 @@ function openSettings(){
         <option value="veryhard" ${S.difficulty==="veryhard"?"selected":""}>ベリーハード</option>
         <option value="nightmare" ${S.difficulty==="nightmare"?"selected":""}>ナイトメア</option>
       </select></div>
-    <div class="hint" style="font-size:11px;line-height:1.9">外部AIを有効にすると、自由文の指示解釈に加え、各ターンに1回のまとめたAI判断で全県の政策・外交を生成します（API利用料が発生する場合があります）。未設定の場合も内蔵AIが47県それぞれの性格・目標・記憶・外交関係から毎ターン判断します。AIキーはこの端末のlocalStorageに保存されます。</div>`;
+    <div class="hint" style="font-size:11px;line-height:1.9">外部LLMを使うには、対応APIのエンドポイント・モデル名・APIキーが必要です。キーが未設定なら、会話は内蔵の意味解析AIが返答し、指示文も内蔵解析で判断します。LLM接続時は直近の会話履歴を読み、複数の指示も最大3件まで分けて判断します。キーはこの端末のlocalStorageに保存されます。</div>`;
   openModal("m-settings");
 }
 function saveSettings(){
@@ -1915,14 +1989,13 @@ function renderWorldStatus(){
  if(!S)return;ensureWorldAIState();
  const cfg=difficultyConfig(),leaders=blocs().sort((a,b)=>b.power-a.power);
  const pacts=S.aiPacts.reduce((n,row,i)=>n+row.reduce((m,v,j)=>m+(j>i&&v?1:0),0),0);
- const avgTrust=Math.round(S.aiTrust.reduce((a,v)=>a+v,0)/47);
  const recent=(S.aiLog||[]).slice(0,12);
  const rows=leaders.map(b=>{const id=b.owner,mem=(S.aiMemory[id]||[])[0];return '<div class="world-agent-row" title="'+esc(S.aiGoals[id]||"")+'"><b>'+PREFS[id].name+'</b><span>'+TR_NAME[PREFS[id].tr]+'</span><span>'+esc(S.aiPolicies[id]||"方針を検討中")+(mem?'<small style="display:block;color:#8c7b60">'+esc(mem.text)+'</small>':"")+'</span><span>'+b.tiles.length+'県</span></div>';}).join("");
  const events=recent.map(x=>'<div class="world-event">第'+x.turn+'ターン　'+esc(x.text)+'</div>').join("")||"<span class='dim'>世界の動きはまだありません。</span>";
  $("world-status-body").innerHTML=
   '<div class="world-status-grid"><div class="world-status-stat"><span class="dim">稼働中の勢力</span><b>'+leaders.length+' / 47</b></div>'+
   '<div class="world-status-stat"><span class="dim">AI間の協定</span><b>'+pacts+'</b></div>'+
-  '<div class="world-status-stat"><span class="dim">AI平均信頼度</span><b>'+avgTrust+'</b></div>'+
+  ''+
   '<div class="world-status-stat"><span class="dim">AI世界のターン</span><b>'+S.turn+'</b></div></div>'+
   '<div class="field"><label for="world-difficulty">現在の難易度</label><select id="world-difficulty" class="difficulty-select" onchange="setWorldDifficulty(this.value)">'+
   '<option value="easy" '+(S.difficulty==="easy"?"selected":"")+'>イージー</option>'+
