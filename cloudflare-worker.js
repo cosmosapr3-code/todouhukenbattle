@@ -19,7 +19,7 @@
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
-const BUILD_VERSION = "2026-12-02-gemma-fast-reject-busy-1";
+const BUILD_VERSION = "2026-12-02-gemma-fast-reject-busy-2";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 const MAX_BODY_BYTES = 160 * 1024;
@@ -330,10 +330,28 @@ async function runAI(messages, maxTokens, temperature, env) {
         reject(error);
       }, AI_GENERATION_TIMEOUT_MS);
     });
-    result = await Promise.race([
-      env.AI.run(MODEL, input, { rejectIfBusy: true }),
-      timeout
-    ]);
+    const inference = (async function () {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await env.AI.run(MODEL, input, { rejectIfBusy: true });
+        } catch (error) {
+          const detail = getErrorMessage(error).toLowerCase();
+          const busy =
+            detail.includes("capacity") ||
+            detail.includes("3040") ||
+            detail.includes("temporarily exceeded") ||
+            detail.includes("busy") ||
+            detail.includes("429");
+          if (attempt === 0 && busy) {
+            await new Promise(resolve => setTimeout(resolve, 450));
+            continue;
+          }
+          throw error;
+        }
+      }
+      throw new Error("Workers AI capacity retry exhausted.");
+    })();
+    result = await Promise.race([inference, timeout]);
   } catch (error) {
     const message = getErrorMessage(error);
     const lower = message.toLowerCase();
