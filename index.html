@@ -3493,10 +3493,13 @@ function renderChat(){
 /* ---------- 海外編の各国チャット ---------- */
 function overseasChatKey(id,factionId){return "overseas_"+String(id)+"_"+String(factionId||"central");}
 function ensureOverseasChat(id,factionId="central"){
- S.chat=S.chat||{};const key=overseasChatKey(id,factionId);
+ S.chat=S.chat||{};
+ const country=S.overseas?.countries?.find(c=>c.id===String(id));
+ const era=country?.historicalForm?"_"+String(country.historicalForm):"";
+ const key=overseasChatKey(id,factionId)+era;
  if(!Array.isArray(S.chat[key])){
   const legacy=S.chat["overseas_"+String(id)];
-  S.chat[key]=factionId==="central"&&Array.isArray(legacy)?legacy:[];
+  S.chat[key]=!era&&factionId==="central"&&Array.isArray(legacy)?legacy:[];
  }
  return S.chat[key];
 }
