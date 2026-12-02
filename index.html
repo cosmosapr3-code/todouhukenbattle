@@ -1623,7 +1623,7 @@ function sendChat(){
   c.push({who:"me",text:txt,day:S.day});
   inp.value=""; renderChat();
   const body=document.getElementById("chat-body");
-  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大28秒）"; body.appendChild(tp);
+  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大20秒）"; body.appendChild(tp);
   body.scrollTop=body.scrollHeight;
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
@@ -1751,13 +1751,13 @@ function replyTo(id,txt,history=[]){
 }
 /* ---- 外部AI（OpenAI互換） ---- */
 function aiCfg(){
-  const defaultConfig={provider:"cloudflare",enabled:true,endpoint:"https://todouhukenbattle-ai.little-leaf-45b9.workers.dev/v1",model:"@cf/zai-org/glm-4.7-flash",key:""};
+  const defaultConfig={provider:"cloudflare",enabled:true,endpoint:"https://todouhukenbattle-ai.little-leaf-45b9.workers.dev/v1",model:"@cf/google/gemma-4-26b-a4b-it",key:""};
   try{
     const saved=localStorage.getItem("pref_royale_ai");
     if(!saved)return defaultConfig;
     const cfg=JSON.parse(saved)||{};
     if(!cfg.endpoint&&cfg.enabled!==false)return {...defaultConfig,...cfg,endpoint:defaultConfig.endpoint,enabled:true};
-    return cfg;
+    return {...defaultConfig,...cfg,model:defaultConfig.model};
   }catch(e){return defaultConfig;}
 }
 function aiOn(){ const c=aiCfg(); return !!(c.enabled&&c.endpoint&&(c.provider==="cloudflare"||(c.key&&c.model))); }
@@ -1859,7 +1859,7 @@ async function aiReply(id,txt,history=[]){
         max_tokens:420,
         messages:messages
       })
-    },28000);
+    },20000);
   }catch(err){
     if(err&&err.name==="AbortError")throw new Error("AIの応答が28秒以内に返りませんでした。Workerの生成処理が遅延しています。");
     throw err;
@@ -2512,7 +2512,7 @@ function openSettings(){
       <input type="url" id="s-endpoint" value="${esc(c.endpoint||"")}" placeholder="https://todouhukenbattle-ai.サブドメイン.workers.dev/v1">
       <div class="hint">Worker公開後に発行されたURLの末尾へ /v1 を付けて入力してください。APIキーは不要です。</div></div>
     <div class="field"><label>使用AIモデル</label>
-      <input type="text" value="@cf/zai-org/glm-4.7-flash（Cloudflare Workers AI）" disabled>
+      <input type="text" value="@cf/google/gemma-4-26b-a4b-it（Cloudflare Workers AI）" disabled>
       <div class="hint">Cloudflare側でモデルを実行するため、ゲームのHTMLに秘密鍵を保存しません。</div></div>
     <div class="field"><label>プレイヤー</label>
       <input type="text" value="${esc(playerLabel())} ／ ${esc(playerStatusLabel())}" disabled></div>
@@ -2535,7 +2535,7 @@ async function testWorkersAI(){
   if(out)out.textContent='接続中…';
   try{
     const res=await fetchAIWithTimeout(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},28000);
+      body:JSON.stringify({model:'@cf/google/gemma-4-26b-a4b-it',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},20000);
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
       const message=payload?.error?.message||'';
@@ -2561,7 +2561,7 @@ function saveSettings(){
     return;
   }
   const c={provider:"cloudflare",enabled:endpoint?enabled:false,endpoint,
-    model:"@cf/zai-org/glm-4.7-flash",key:""};
+    model:"@cf/google/gemma-4-26b-a4b-it",key:""};
   localStorage.setItem("pref_royale_ai",JSON.stringify(c));
   const d=$("s-difficulty")?.value;if(d&&WORLD_DIFFICULTIES[d])S.difficulty=d;
   save();
