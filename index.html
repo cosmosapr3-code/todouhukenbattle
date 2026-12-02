@@ -459,6 +459,18 @@ svg#map{max-height:100%;overflow:visible}
 .world-country .country-halo{fill:rgba(255,255,255,.08);stroke:transparent;stroke-width:2}
 .world-country.selected .country-halo{fill:rgba(206,164,91,.22);stroke:#a77c3c}
 .world-country .country-dot{stroke:#617b79;stroke-width:1.5;filter:drop-shadow(0 2px 2px rgba(53,69,62,.2))}
+.world-country .country-war-ring{fill:none;stroke:#b75a4c;stroke-width:1.25;stroke-dasharray:3 2;opacity:.82;pointer-events:none}
+.world-country .fragment-bar{stroke:#f8f3e6;stroke-width:.45;pointer-events:none}
+.world-country.historic .country-war-ring{stroke:#8c5c9e;stroke-width:2;stroke-dasharray:2 1}
+.map-status.overseas-map-status{left:14px;right:auto;bottom:8px}
+.overseas-war-summary{padding:9px 10px;margin:8px 0;background:#f6e9e3;border:1px solid #dfb9ad;border-radius:8px;color:#74483e;font-size:11px;line-height:1.7}
+.overseas-war-summary b{display:block;font-size:12px;margin-bottom:3px}
+.overseas-war-summary strong{font-family:system-ui,sans-serif;font-size:14px}
+.overseas-war-summary small{display:block;color:#8d6659;margin-top:2px}
+.overseas-war-list{display:grid;gap:4px;margin:5px 0 9px}
+.overseas-war-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 7px;background:#f8f1e7;border:1px solid #e7d8c3;border-radius:6px;font-size:10px}
+.overseas-war-row b{font-weight:700;color:#6e493b}
+.overseas-war-row span{color:#917b60;white-space:nowrap;font-size:9px}
 .world-country.partner .country-dot{stroke:#9a6f2e;stroke-width:2.5}
 .world-country .country-flag{font-size:17px;text-anchor:middle;pointer-events:none}
 .world-country .country-name{font-size:10px;text-anchor:middle;fill:#30443d;stroke:#eef4ee;stroke-width:2px;paint-order:stroke;pointer-events:none;font-weight:800}
@@ -902,51 +914,129 @@ const OVERSEAS_COUNTRY_DATA=[
  {id:"thailand",name:"タイ",aliases:["泰国"],flag:"🇹🇭",x:526,y:367,relation:38,economy:54,profile:"観光・食文化・物流での交流を望む。"},
  {id:"philippines",name:"フィリピン",aliases:["比律賓"],flag:"🇵🇭",x:648,y:360,relation:36,economy:52,profile:"海上交通・防災・教育の協力に関心がある。"},
  {id:"indonesia",name:"インドネシア",aliases:["尼加拉"],flag:"🇮🇩",x:600,y:430,relation:32,economy:62,profile:"資源・環境・インフラの持続的な協力を重視する。"},
- {id:"australia",name:"オーストラリア",aliases:["豪州"],flag:"🇦🇺",x:635,y:516,relation:42,economy:72,profile:"資源・環境・教育分野での長期的な協力に前向き。"}
+ {id:"australia",name:"オーストラリア",aliases:["豪州"],flag:"🇦🇺",x:602,y:480,relation:42,economy:72,profile:"資源・環境・教育分野での長期的な協力に前向き。"}
 ];
 const OVERSEAS_GOAL=12;
+const OVERSEAS_FACTION_BLUEPRINT=[
+ {id:"central",name:"中央政府",color:"#b9695b",control:44},
+ {id:"autonomy",name:"自治連合",color:"#5e8b9b",control:32},
+ {id:"regional",name:"地方評議会",color:"#b49a5b",control:24}
+];
+const OVERSEAS_WAR_PAIRS=[
+ ["usa","canada"],["usa","mexico"],["brazil","mexico"],["uk","france"],
+ ["germany","russia"],["russia","china"],["china","india"],["china","south-korea"],
+ ["china","taiwan"],["vietnam","thailand"],["philippines","indonesia"],
+ ["australia","indonesia"],["egypt","france"]
+];
+const OVERSEAS_HISTORIC_FORMS=[
+ {id:"ussr",countryId:"russia",title:"ソビエト連邦（再興）",mapLabel:"ソ連再興",militaryBoost:1.78,economyBoost:15,description:"旧ソ連をモデルにした大国体制が再興する架空イベント。"},
+ {id:"nazi-germany",countryId:"germany",title:"ナチス・ドイツ（独裁体制再興）",mapLabel:"独裁体制再興",militaryBoost:1.86,economyBoost:12,description:"史実のナチス独裁体制が再興する架空イベント。差別や侵略を肯定せず、危機として扱う。"},
+ {id:"british-empire",countryId:"uk",title:"大英帝国（再興）",mapLabel:"大英帝国",militaryBoost:1.58,economyBoost:14,description:"大英帝国が最盛期をモデルに再興する架空イベント。"},
+ {id:"french-empire",countryId:"france",title:"フランス帝国（再興）",mapLabel:"仏帝国",militaryBoost:1.55,economyBoost:12,description:"フランス帝国が最盛期をモデルに再興する架空イベント。"},
+ {id:"qing",countryId:"china",title:"大清帝国（再興）",mapLabel:"大清帝国",militaryBoost:1.62,economyBoost:13,description:"清朝の最大勢力期をモデルに再興する架空イベント。"},
+ {id:"maurya",countryId:"india",title:"マウリヤ帝国（再興）",mapLabel:"マウリヤ朝",militaryBoost:1.5,economyBoost:11,description:"マウリヤ朝の最盛期をモデルに再興する架空イベント。"}
+];
+const HISTORIC_REVIVAL_CHANCE={easy:.004,normal:.009,hard:.018,veryhard:.03,nightmare:.05};
+function makeOverseasFragments(base){
+ return OVERSEAS_FACTION_BLUEPRINT.map((f,i)=>({
+  id:base.id+"-"+f.id,name:f.name,color:f.color,control:f.control,
+  strength:Math.max(12,Math.round((Number(base.economy)||50)*(.48-i*.035)))
+ }));
+}
+function normalizeOverseasFragments(raw,base){
+ const fallback=makeOverseasFragments(base),source=Array.isArray(raw)&&raw.length===3?raw:fallback;
+ const arr=source.map((f,i)=>({
+  ...fallback[i],...(f||{}),id:String(f?.id||fallback[i].id),
+  name:String(f?.name||fallback[i].name),color:String(f?.color||fallback[i].color),
+  control:clamp(Number.isFinite(Number(f?.control))?Number(f.control):fallback[i].control,1,98),
+  strength:clamp(Number.isFinite(Number(f?.strength))?Number(f.strength):fallback[i].strength,5,500)
+ }));
+ const total=arr.reduce((n,f)=>n+f.control,0)||100;arr.forEach(f=>f.control=f.control/total*100);
+ return arr;
+}
+function makeOverseasWars(){
+ return OVERSEAS_WAR_PAIRS.map((pair,i)=>({
+  id:"world-front-"+i,leftId:pair[0],rightId:pair[1],front:50,rounds:0,intensity:ri(42,78),active:true
+ }));
+}
+function overseasDisplayName(country){
+ if(!country)return "各国";
+ const form=OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm);
+ return form?form.title:country.name;
+}
+function overseasMapName(country){
+ const form=OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm);
+ return form?form.mapLabel:country.name;
+}
+function overseasActiveWarCount(){return (S?.overseas?.wars||[]).filter(w=>w&&w.active!==false).length;}
+function overseasFactionCount(){return (S?.overseas?.countries||[]).reduce((n,c)=>n+(Array.isArray(c.fragments)?c.fragments.length:3),0);}
 function ensureOverseasState(){
  if(!S)return;
  const old=S.overseas&&Array.isArray(S.overseas.countries)?S.overseas.countries:[],byId={};
  old.forEach(c=>{if(c&&c.id)byId[c.id]=c;});
  const countries=OVERSEAS_COUNTRY_DATA.map(base=>{
   const p=byId[base.id]||{};
-  return Object.assign({},base,p,{id:base.id,name:base.name,aliases:base.aliases,flag:base.flag,x:base.x,y:base.y,profile:base.profile,
+  return Object.assign({},base,p,{
+   id:base.id,name:base.name,aliases:base.aliases,flag:base.flag,x:base.x,y:base.y,profile:base.profile,
    relation:clamp(Number.isFinite(Number(p.relation))?Number(p.relation):base.relation,-100,100),
-   influence:clamp(Number(p.influence)||0,0,100),economy:clamp(Number.isFinite(Number(p.economy))?Number(p.economy):base.economy,0,150),partner:!!p.partner});
+   influence:clamp(Number(p.influence)||0,0,100),
+   economy:clamp(Number.isFinite(Number(p.economy))?Number(p.economy):base.economy,0,150),
+   military:clamp(Number.isFinite(Number(p.military))?Number(p.military):base.economy*1.18,10,600),
+   stability:clamp(Number.isFinite(Number(p.stability))?Number(p.stability):ri(24,48),0,100),
+   fragments:normalizeOverseasFragments(p.fragments,base),
+   historicalForm:OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)?p.historicalForm:null,
+   partner:!!p.partner
+  });
  });
- const oldState=S.overseas||{};
- S.overseas=Object.assign({},oldState,{countries:countries,
+ const oldState=S.overseas||{},knownWars=Array.isArray(oldState.wars)?oldState.wars:[];
+ const wars=makeOverseasWars().map(base=>{
+  const oldWar=knownWars.find(w=>w&&(w.id===base.id||(w.leftId===base.leftId&&w.rightId===base.rightId)||(w.leftId===base.rightId&&w.rightId===base.leftId)));
+  return Object.assign({},base,oldWar||{},{id:base.id,leftId:base.leftId,rightId:base.rightId,active:true,
+   front:clamp(Number.isFinite(Number(oldWar?.front))?Number(oldWar.front):50,5,95),
+   rounds:Math.max(0,Number(oldWar?.rounds)||0)});
+ });
+ S.overseas=Object.assign({},oldState,{
+  countries:countries,wars:wars,
   funds:Number.isFinite(Number(oldState.funds))?Math.max(0,Number(oldState.funds)):Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),
   selected:countries.some(c=>c.id===oldState.selected)?oldState.selected:"south-korea",
-  turn:Math.max(1,Number(oldState.turn)||1),goal:OVERSEAS_GOAL,log:Array.isArray(oldState.log)?oldState.log:[],completed:!!oldState.completed});
+  turn:Math.max(1,Number(oldState.turn)||1),goal:OVERSEAS_GOAL,
+  log:Array.isArray(oldState.log)?oldState.log:[],
+  historicalEvents:Array.isArray(oldState.historicalEvents)?oldState.historicalEvents:[],
+  worldWarTurns:Math.max(0,Number(oldState.worldWarTurns)||0),completed:!!oldState.completed
+ });
 }
 function overseasCountry(id){ensureOverseasState();return S&&S.overseas.countries.find(c=>c.id===String(id))||null;}
 function overseasPartners(){ensureOverseasState();return S.overseas.countries.filter(c=>c.partner);}
 function startOverseasPhase(){
  if(!S||S.phase==="overseas")return;
  S.phase="overseas";S.over=null;S.actions=[];S.ap=3;
- S.overseas={countries:OVERSEAS_COUNTRY_DATA.map(c=>Object.assign({},c,{influence:0,partner:false})),
-  funds:Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),selected:"south-korea",turn:1,goal:OVERSEAS_GOAL,log:[],completed:false,startedAtTurn:S.turn};
+ S.overseas={
+  countries:OVERSEAS_COUNTRY_DATA.map(c=>Object.assign({},c,{influence:0,partner:false,fragments:makeOverseasFragments(c),
+   military:Math.round(c.economy*1.18),stability:ri(24,48),historicalForm:null})),
+  wars:makeOverseasWars(),funds:Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),
+  selected:"south-korea",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],worldWarTurns:0,completed:false,startedAtTurn:S.turn
+ };
  ensureOverseasState();S.overseasAnnouncementPending=true;
- S.overseas.log.unshift({turn:S.turn,text:"日本国内の統一を達成。海外各国との国際協力を目指す新章が始まった。"});
- S.scenes.unshift({t:"海外編 開幕",e:"🌏",art:"diplo",cap:"47都道府県の統一を達成。ここからは世界各国との対話、交易、文化交流を通じて国際協力の輪を広げていく。"});
- S.sceneIdx=0;S.log.unshift({day:S.day,turn:S.turn,txt:"<b>海外編 開幕。</b>世界各国との国際協力を始めた。"});SEL=null;
- S.objective="世界18か国のうち12か国との国際協力協定";
- const first=OVERSEAS_COUNTRY_DATA.find(c=>c.id==="south-korea");if(first)ensureOverseasChat(first.id).push({who:"them",day:S.day,text:"こんにちは。韓国の代表です。"+first.profile+" 今日はどんなお話でしょうか？"});
+ S.overseas.log.unshift({turn:S.turn,text:"日本統一を達成。世界18か国はそれぞれ3勢力に分裂し、国内紛争と13の国際戦線が続く世界編が始まった。"});
+ S.scenes.unshift({t:"世界編 開幕",e:"🌏",art:"war",cap:"日本の統一後、世界は18か国・54勢力に分裂。各国の内戦と国境を越える戦争が続く。歴史的な大国体制が難易度に応じて再興することもある。"});
+ S.sceneIdx=0;S.log.unshift({day:S.day,turn:S.turn,txt:"<b>世界編 開幕。</b>世界各地で分裂と戦争が続く時代に入った。"});SEL=null;
+ S.objective="分裂した世界で外交・経済を進めながら、継続する戦争と各国の内戦に対応する";
+ const first=OVERSEAS_COUNTRY_DATA.find(c=>c.id==="south-korea");
+ if(first)ensureOverseasChat(first.id).push({who:"them",day:S.day,text:"こんにちは。韓国の代表です。国内では複数勢力の対立が続き、周辺国との緊張も高まっています。"+first.profile+" 今日はどんなお話でしょうか？"});
 }
 function showOverseasIntro(){
  if(!$("m-overseas-intro")||!S||!S.overseasAnnouncementPending)return;
  S.overseasAnnouncementPending=false;
  const body=$("overseas-intro-body");
- if(body)body.innerHTML='<div class="overseas-intro-globe">🌏</div><h2>日本統一達成！</h2><p>47都道府県がひとつになりました。</p><p>次は海外編です。世界各国と会談し、交易・文化交流・投資を重ねて、'+OVERSEAS_GOAL+'か国との国際協力協定を目指しましょう。</p><div class="overseas-intro-stat">目標：'+OVERSEAS_GOAL+'か国との協力協定 ／ 初期国際予算：'+S.overseas.funds+'億</div>';
+ if(body)body.innerHTML='<div class="overseas-intro-globe">🌏</div><h2>世界編 開幕</h2><p>世界18か国は、それぞれ3つの勢力に分裂しました。</p><p>54勢力による国内紛争に加え、13の国際戦線で戦争が続きます。ターンを進めても戦争は終わらず、各地で勢力図が揺れ動きます。</p><p>難易度に応じた確率で、ソビエト連邦やナチス・ドイツ体制など、歴史上の大国体制が再興する架空イベントも発生します。</p><div class="overseas-intro-stat">開始時：18か国 ／ 54勢力 ／ 継続戦線13</div>';
  openModal("m-overseas-intro");save();
 }
 function findOverseasCountry(text){
  if(!S||S.phase!=="overseas")return null;
  const clean=String(text||"").replace(/[　\s]/g,"");
  for(const c of S.overseas.countries.slice().sort((a,b)=>b.name.length-a.name.length)){
-  if([c.name].concat(c.aliases||[]).some(n=>n&&clean.includes(String(n).replace(/[　\s]/g,""))))return c;
+  const historic=OVERSEAS_HISTORIC_FORMS.filter(f=>f.countryId===c.id).map(f=>f.title);
+  if([c.name].concat(c.aliases||[],historic).some(n=>n&&clean.includes(String(n).replace(/[　\s]/g,""))))return c;
  }
  return overseasCountry(S.overseas.selected);
 }
@@ -960,7 +1050,7 @@ function overseasOrderType(text){
 }
 function overseasOrderLabel(text){
  const c=findOverseasCountry(text),kind=overseasOrderType(text);
- return "海外外交・"+(c?c.name+"／":"")+({partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+ return "海外外交・"+(c?overseasDisplayName(c)+"／":"")+({partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
 }
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
@@ -978,7 +1068,7 @@ function applyOverseasOrder(action,events){
   if(c.partner){S.overseas.funds+=cost;body=c.name+"とはすでに協力協定を結んでいます。";}
   else if(c.relation>=52&&c.influence>=18){c.partner=true;c.relation=clamp(c.relation+14,-100,100);c.influence=clamp(c.influence+16,0,100);body=c.name+"が協力協定に合意。継続的な国際連携が始まりました。";}
   else{rel=11;inf=6;body=c.name+"は協力に関心を示しましたが、合意にはもう少し信頼と交流が必要との回答です。";}
- }else if(kind==="aid"){rel=15;inf=13;c.economy=clamp(c.economy+4,0,150);body=c.name+"への投資・支援を実施。経済交流と相互の信頼が深まりました。";}
+ }else if(kind==="aid"){rel=15;inf=13;c.economy=clamp(c.economy+4,0,150);c.stability=clamp(c.stability+5,0,100);body=c.name+"への投資・支援を実施。経済交流と国内の安定を支えました。ただし内戦・国際戦争は続いています。";}
  else if(kind==="trade"){rel=9;inf=12;c.economy=clamp(c.economy+7,0,150);body=c.name+"と交易を開始。市場と物流のつながりが強まりました。";}
  else if(kind==="culture"){rel=12;inf=13;body=c.name+"との文化・教育交流が始まり、相互理解が深まりました。";}
  else{rel=8;inf=7;body=c.name+"との外交会談を実施。今後の協力に向けた窓口が開かれました。";}
@@ -986,12 +1076,71 @@ function applyOverseasOrder(action,events){
  const line=c.name+"："+body;S.overseas.log.unshift({turn:S.overseas.turn,text:line});S.log.push({day:S.day,turn:S.turn,txt:esc(line)});
  events.push({cap:line,body:body,e:kind==="partner"?"🤝":kind==="trade"?"📦":kind==="culture"?"🎎":"🌐"});
 }
+function advanceOverseasWorldConflict(events){
+ const o=S.overseas,wars=o.wars||[],byId=new Map(o.countries.map(c=>[c.id,c]));
+ o.countries.forEach(c=>{
+  const f=c.fragments||[];if(f.length<3)return;
+  const a=ri(0,2),b=(a+ri(1,2))%3,fa=f[a],fb=f[b];
+  const edge=(fa.strength*(.8+Math.random()*.4))-(fb.strength*(.8+Math.random()*.4));
+  const winner=edge>=0?fa:fb,loser=edge>=0?fb:fa,shift=rnd(.45,1.15);
+  winner.control+=shift;loser.control-=shift;
+  const total=f.reduce((n,x)=>n+x.control,0)||100;f.forEach(x=>x.control=x.control/total*100);
+  c.stability=clamp(c.stability-rnd(.12,.34),2,100);
+  c.military=clamp(c.military-rnd(.02,.10),10,600);
+ });
+ wars.forEach(w=>{
+  const a=byId.get(w.leftId),b=byId.get(w.rightId);if(!a||!b)return;
+  const pa=(a.military||a.economy)*(0.88+Math.random()*.24),pb=(b.military||b.economy)*(0.88+Math.random()*.24);
+  const swing=((pa-pb)/Math.max(1,pa+pb))*3.8+rnd(-1.25,1.25);
+  w.front=clamp(w.front+swing,5,95);w.rounds=(Number(w.rounds)||0)+1;w.active=true;
+  const weaker=pa<pb?a:b;
+  weaker.stability=clamp(weaker.stability-rnd(.12,.3),1,100);
+  weaker.economy=clamp(weaker.economy-rnd(.04,.15),0,150);
+  a.relation=clamp(a.relation-.08,-100,100);b.relation=clamp(b.relation-.08,-100,100);
+ });
+ o.worldWarTurns=(Number(o.worldWarTurns)||0)+1;
+ if(wars.length){
+  const w=pick(wars),a=byId.get(w.leftId),b=byId.get(w.rightId);
+  if(a&&b){
+   const advancing=w.front>=50?a:b;
+   const line=overseasDisplayName(a)+"と"+overseasDisplayName(b)+"の戦線で"+overseasDisplayName(advancing)+"側が優勢。前線は移動したが、戦争は継続している。";
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+  }
+ }
+ if(Math.random()<.85){
+  const c=pick(o.countries),strongest=c.fragments.slice().sort((a,b)=>b.control-a.control)[0];
+  const line=c.name+"では"+strongest.name+"が勢力を伸ばしたが、国内の分裂状態は解消されず内戦が続いている。";
+  o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳"});
+ }
+}
+function maybeRestoreHistoricalPower(events){
+ const level=HISTORIC_REVIVAL_CHANCE[S.difficulty]??HISTORIC_REVIVAL_CHANCE.normal;
+ const countries=S.overseas.countries;
+ const candidates=OVERSEAS_HISTORIC_FORMS.filter(form=>{
+  const c=countries.find(x=>x.id===form.countryId);return c&&!c.historicalForm;
+ });
+ if(!candidates.length||Math.random()>=level)return;
+ const form=pick(candidates),country=countries.find(x=>x.id===form.countryId);
+ country.historicalForm=form.id;country.military=clamp(country.military*form.militaryBoost,10,900);
+ country.economy=clamp(country.economy+form.economyBoost,0,150);
+ country.stability=clamp(country.stability-8,0,100);country.historicalEventTurn=S.overseas.turn;
+ S.overseas.historicalEvents.unshift({turn:S.overseas.turn,form:form.id,countryId:country.id,title:form.title});
+ const line=form.id==="nazi-germany"
+  ?"ドイツでナチス・ドイツの独裁体制が再興する架空イベントが発生。軍事力が急増し、周辺国の警戒が強まった。史実の迫害と侵略を肯定しない危機イベントとして扱われる。"
+  :form.title+"が再興する架空イベントが発生。"+form.description+" 国力が大きく上昇し、周辺国の警戒が強まった。";
+ S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"📜"});
+}
 function overseasAIPhase(events){
+ advanceOverseasWorldConflict(events);maybeRestoreHistoricalPower(events);
  S.overseas.countries.forEach(c=>{
   if(c.partner){c.relation=clamp(c.relation+.5,-100,100);c.influence=clamp(c.influence+.4,0,100);return;}
-  c.relation=clamp(c.relation+(Math.random()<.58?1.4:-.8),-100,100);c.economy=clamp(c.economy+(Math.random()<.45?.4:0),0,150);
-  if(c.relation>=70&&c.influence>=28&&Math.random()<.16){c.partner=true;c.relation=clamp(c.relation+8,-100,100);
-   const line=c.name+"が国際協力協定への参加を表明しました。";S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🤝"});}
+  c.relation=clamp(c.relation+(Math.random()<.58?1.4:-.8),-100,100);
+  c.economy=clamp(c.economy+(Math.random()<.45?.4:0),0,150);
+  if(c.relation>=70&&c.influence>=28&&Math.random()<.16){
+   c.partner=true;c.relation=clamp(c.relation+8,-100,100);
+   const line=c.name+"が国際協力協定への参加を表明しました。国内紛争と国際戦争は続いています。";
+   S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🤝"});
+  }
  });
 }
 async function endOverseasTurn(autoTick=false){
@@ -1005,26 +1154,37 @@ async function endOverseasTurn(autoTick=false){
   const income=22+overseasPartners().length*3;S.overseas.funds+=income;overseasAIPhase(events);
   S.turn++;S.day+=30;S.ap=3;S.overseas.turn++;
   const partners=overseasPartners().length;
-  if(partners>=OVERSEAS_GOAL){S.overseas.completed=true;S.over={win:true,title:"世界連携達成",body:"日本統一に続き、"+partners+"か国との国際協力協定を実現しました。国際的な協力ネットワークが完成しました。"};}
-  const summary=events.length?events.map(e=>e.cap).join("／"):"大きな合意はありませんでした。各国との関係づくりが続いています。";
-  S.scenes.unshift({t:"海外編・第"+S.overseas.turn+"ターン",e:"🌏",art:"diplo",cap:summary});S.scenes=S.scenes.slice(0,9);S.sceneIdx=0;
-  S.overseas.log=S.overseas.log.slice(0,60);
-  S.turnReport={turn:resolved,nextTurn:S.turn,date:dateStr(S.day),actions:pending.map(a=>({label:a.label,text:a.text})),events:events.map(e=>({cap:e.cap})),outcome:S.over?{title:S.over.title,body:S.over.body}:null};
-  renderAll();save();toast(S.over?"海外編クリア！":"海外編 第"+S.overseas.turn+"ターンを処理しました。国際予算+"+income+"億");
+  if(partners>=OVERSEAS_GOAL&&!S.overseas.completed){
+   S.overseas.completed=true;
+   const line="国際協力12か国の目標を達成。ただし世界の分裂と戦争は続いているため、シミュレーションは終了せず次のターンへ進める。";
+   S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🌐"});
+   S.objective="世界の継続戦争と内戦に対応しながら、国際関係を維持・発展させる";
+  }
+  const summary=events.length?events.map(e=>e.cap).join("／"):"各地で内戦と国際戦争が続いている。";
+  S.scenes.unshift({t:"世界編・第"+S.overseas.turn+"ターン",e:"⚔",art:"war",cap:summary});S.scenes=S.scenes.slice(0,9);S.sceneIdx=0;
+  S.overseas.log=S.overseas.log.slice(0,60);S.overseas.historicalEvents=S.overseas.historicalEvents.slice(0,24);
+  S.turnReport={turn:resolved,nextTurn:S.turn,date:dateStr(S.day),actions:pending.map(a=>({label:a.label,text:a.text})),events:events.map(e=>({cap:e.cap})),outcome:null};
+  renderAll();save();toast("世界編 第"+S.overseas.turn+"ターンを処理しました。継続戦線"+overseasActiveWarCount()+"件");
  }catch(err){console.error("overseas turn failed",err);toast("海外編のターン処理に失敗しました。状態を保存して再試行できます。");save();}
  finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
 function renderOverseasTimeline(){
- const o=S.overseas,partners=overseasPartners().length;
+ const o=S.overseas,partners=overseasPartners().length,wars=o.wars||[];
  const acts=S.actions.map((a,i)=>'<li class="act"><span class="k">海外</span><span>'+esc(a.label)+"："+esc(a.text)+'</span><button class="x" onclick="removeAction('+i+')">✕</button></li>').join("");
  const recent=o.log.slice(0,7).map(x=>'<div class="logitem"><span class="d">第'+x.turn+'T</span>'+esc(x.text)+'</div>').join("");
- $("timeline").innerHTML='<div class="scene"><div class="art diplo" data-e="🌏"></div><div class="cap"><b>海外編 — 国際協力</b>日本統一後の新章。外交・交易・文化交流・投資を通じて、世界各国との協力関係を築きます。</div></div>'+
- '<div class="scene-nav"><span class="idx">海外編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
- '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">目標まで <b>'+Math.max(0,OVERSEAS_GOAL-partners)+'</b>か国</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
- '<div class="overseas-progress"><i style="width:'+Math.round(partners/OVERSEAS_GOAL*100)+'%"></i></div>'+
- '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>国名を地図で選んでから、右側のチャットで会話することもできます。</div>'+
+ const warRows=wars.slice(0,7).map(w=>{
+  const a=o.countries.find(c=>c.id===w.leftId),b=o.countries.find(c=>c.id===w.rightId);
+  return a&&b?'<div class="overseas-war-row"><b>'+esc(overseasDisplayName(a))+' × '+esc(overseasDisplayName(b))+'</b><span>前線 '+Math.round(w.front)+'% ／ '+w.rounds+'ターン</span></div>':"";
+ }).join("");
+ $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界18か国はそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
+ '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
+ '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
+ '<div class="overseas-progress"><i style="width:'+Math.round(Math.min(OVERSEAS_GOAL,partners)/OVERSEAS_GOAL*100)+'%"></i></div>'+
+ '<div class="overseas-war-summary"><b>⚔ 世界の戦況</b><div><strong>'+overseasFactionCount()+'</strong>勢力が分裂状態 ／ <strong>'+overseasActiveWarCount()+'</strong>戦線が継続中</div><small>'+(o.completed?'国際協力目標達成。':'目標：12か国との協力協定。')+' 目標達成後も戦争は続きます。</small></div>'+
+ '<div class="ag-section-title">継続中の国際戦線</div><div class="overseas-war-list">'+warRows+'</div>'+
+ '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>国名を地図で選んでから、右側のチャットで会話できます。各国の内戦や国際戦争は自動で進みます。</div>'+
  '<div class="ag-section-title">このターンの指示</div>'+(acts?'<ul class="act-list">'+acts+'</ul>':'<div class="logitem">まだ指示がありません。下の入力欄に国名と行動を書いてください。</div>')+
- '<div class="ag-section-title">海外の動き</div>'+(recent||'<div class="logitem">各国との対話が始まります。</div>');
+ '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
 function renderOverseasMap(svg){
  ensureOverseasState();
@@ -1037,21 +1197,25 @@ function renderOverseasMap(svg){
  '<path class="world-land" d="M475 226 L537 206 L591 224 L612 264 L588 302 L549 315 L515 286 Z"/>'+
  '<path class="world-land" d="M540 330 L592 321 L633 355 L617 402 L581 412 L552 380 Z"/>'+
  '<path class="world-land" d="M586 452 L648 444 L676 477 L656 535 L614 553 L581 518 Z"/>'+
- '<text class="world-map-label" x="110" y="70">北米</text><text class="world-map-label" x="210" y="478">南米</text><text class="world-map-label" x="378" y="130">欧州</text><text class="world-map-label" x="420" y="348">アフリカ</text><text class="world-map-label" x="575" y="190">アジア</text><text class="world-map-label" x="626" y="560">オセアニア</text>';
+ '<text class="world-map-label" x="110" y="70">北米</text><text class="world-map-label" x="210" y="478">南米</text><text class="world-map-label" x="378" y="130">欧州</text><text class="world-map-label" x="420" y="348">アフリカ</text><text class="world-map-label" x="575" y="190">アジア</text><text class="world-map-label" x="602" y="562">オセアニア</text>';
  S.overseas.countries.forEach(c=>{
-  const selected=c.id===S.overseas.selected,fill=c.partner?"#c39a50":c.influence>=20?"#6c9aab":"#f6efe0",status=c.partner?"協定済":"関係 "+Math.round(c.relation);
-  out+='<g class="world-country '+(selected?"selected ":"")+(c.partner?"partner":"")+'" data-country="'+c.id+'" tabindex="0" role="button" aria-label="'+esc(c.name)+'">'+
-   '<circle class="country-halo" cx="'+c.x+'" cy="'+c.y+'" r="'+(selected?27:23)+'"/><circle class="country-dot" cx="'+c.x+'" cy="'+c.y+'" r="18" fill="'+fill+'"/>'+
-   '<text class="country-flag" x="'+c.x+'" y="'+(c.y+6)+'">'+c.flag+'</text><text class="country-name" x="'+c.x+'" y="'+(c.y+34)+'">'+esc(c.name)+'</text>'+
-   '<text class="country-status" x="'+c.x+'" y="'+(c.y+47)+'">'+status+'</text><title>'+esc(c.name)+' ／ '+status+' ／ '+esc(c.profile)+'</title></g>';
+  const selected=c.id===S.overseas.selected,fill=c.historicalForm?"#d7b1a5":(c.partner?"#c39a50":"#f6efe0");
+  const status=c.historicalForm?"歴史体制再興":(c.partner?"協定済・内戦":"分裂内戦");
+  const bars=(c.fragments||[]).slice(0,3).map((f,i)=>'<rect class="fragment-bar" x="'+(c.x-8+i*5.2)+'" y="'+(c.y+12)+'" width="4.8" height="3.5" rx="1" fill="'+f.color+'"/>').join("");
+  out+='<g class="world-country '+(selected?"selected ":"")+(c.partner?"partner ":"")+(c.historicalForm?"historic":"")+'" data-country="'+c.id+'" tabindex="0" role="button" aria-label="'+esc(overseasDisplayName(c))+'">'+
+   '<circle class="country-halo" cx="'+c.x+'" cy="'+c.y+'" r="'+(selected?27:23)+'"/>'+
+   '<circle class="country-war-ring" cx="'+c.x+'" cy="'+c.y+'" r="20"/>'+
+   '<circle class="country-dot" cx="'+c.x+'" cy="'+c.y+'" r="18" fill="'+fill+'"/>'+
+   '<text class="country-flag" x="'+c.x+'" y="'+(c.y+6)+'">'+c.flag+'</text>'+bars+
+   '<text class="country-name" x="'+c.x+'" y="'+(c.y+34)+'">'+esc(overseasMapName(c))+'</text>'+
+   '<text class="country-status" x="'+c.x+'" y="'+(c.y+47)+'">'+status+'</text>'+
+   '<title>'+esc(overseasDisplayName(c))+' ／ 国内3勢力・内戦継続 ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title></g>';
  });
  svg.setAttribute("viewBox","0 0 690 648");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();
  svg.querySelectorAll(".world-country").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
- const badge=$("map-status");if(badge)badge.textContent="海外編：世界18か国 ／ 国を選択して会話・外交";
- const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";
+ const badge=$("map-status");if(badge){badge.textContent="世界18か国・54勢力 ／ 13戦線が継続";badge.classList.add("overseas-map-status");}
+ const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 世界の戦況";
 }
-
-
 const WORLD_DIFFICULTIES={
  easy:{label:"イージー",playerIncome:1.35,playerPower:1.25,aiAggression:.56,aiEconomy:.72,aiMilitary:.78,aiDefense:.88,treatyBonus:.22,attackLimit:2,decisionNoise:1.35},
  normal:{label:"ノーマル",playerIncome:1,playerPower:1,aiAggression:1,aiEconomy:1,aiMilitary:1,aiDefense:1,treatyBonus:0,attackLimit:4,decisionNoise:1},
@@ -3011,7 +3175,7 @@ function renderAll(){
 function renderHeader(){
   if(S.phase==="overseas"){
    ensureOverseasState();const state=document.querySelector(".top-state"),fundChip=$("c-funds")?.parentElement,troopChip=$("c-troops")?.parentElement,moraleChip=$("c-morale")?.parentElement;
-   if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 協力国 <b id="c-own">'+overseasPartners().length+'</b><span class="muted">/'+OVERSEAS_GOAL+'</span>';
+   if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 協力国 <b id="c-own">'+overseasPartners().length+'</b><span class="muted">/'+OVERSEAS_GOAL+'</span> <span class="sep">／</span> 戦線 <b>'+overseasActiveWarCount()+'</b>';
    if(fundChip)fundChip.innerHTML='国際予算 <b id="c-funds">'+S.overseas.funds+'</b>億';if(troopChip)troopChip.style.display="none";
    if(moraleChip)moraleChip.innerHTML='平均関係 <b id="c-morale">'+Math.round(S.overseas.countries.reduce((n,c)=>n+c.relation,0)/S.overseas.countries.length)+'</b>';
    $("c-ap").textContent=S.ap;$("btn-end").textContent=S.actions.length?"海外指示済み（"+S.actions.length+"件）・ターン進行":"海外ターン進行";
@@ -3106,7 +3270,7 @@ function mapTilePath(id){
   return pts.map((pt,i)=>(i?'L':'M')+pt[0].toFixed(1)+','+pt[1].toFixed(1)).join(' ')+' Z';
 }
 function renderMap(){
-  const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}let out="";
+  const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}const mapBadge=$("map-status");if(mapBadge)mapBadge.classList.remove("overseas-map-status");let out="";
   const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
     const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isAllied=!isMine&&!!S.ally?.[own],isSel=SEL===p.id;
@@ -3244,39 +3408,35 @@ function ensureOverseasChat(id){
 }
 function startOverseasChat(id){
  const country=overseasCountry(id);if(!country)return;
- S.overseas.selected=country.id;
- const history=ensureOverseasChat(country.id);
- if(!history.length)history.push({who:"them",day:S.day,text:"こんにちは。"+country.name+"の代表です。"+country.profile+" 今日はどんなお話でしょうか？"});
+ S.overseas.selected=country.id;const history=ensureOverseasChat(country.id);
+ if(!history.length)history.push({who:"them",day:S.day,text:"こんにちは。"+overseasDisplayName(country)+"の代表です。国内では複数勢力の対立が続き、周辺国との緊張も高まっています。"+country.profile+" 今日はどんなお話でしょうか？"});
  closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
 }
 function renderOverseasChatHead(){
  const country=overseasCountry(S.overseas.selected),el=$("chat-head");
  if(!country){el.innerHTML='<div class="dim">地図から話し相手の国を選んでください。</div>';return;}
  el.innerHTML='<div class="sw" style="background:#66869a">'+country.flag+'</div>'+
-  '<div class="chat-identity"><div class="nm">'+esc(country.name)+'</div><div class="sub">'+(country.partner?"協力協定締結":"関係 "+Math.round(country.relation)+" ／ 影響力 "+Math.round(country.influence))+'</div></div>'+
+  '<div class="chat-identity"><div class="nm">'+esc(overseasDisplayName(country))+'</div><div class="sub">'+(country.partner?"協力協定締結 ／ 内戦継続":"国内3勢力・内戦継続 ／ 関係 "+Math.round(country.relation))+'</div></div>'+
   '<button class="btn sm chat-pick" onclick="openChatPicker()">国を選ぶ</button>';
 }
 function renderOverseasChat(){
  const el=$("chat-body"),country=overseasCountry(S.overseas.selected);
  if(!country){el.innerHTML='<div class="dim">地図から国を選んでください。</div>';return;}
- const history=ensureOverseasChat(country.id);
+ const history=ensureOverseasChat(country.id),displayName=overseasDisplayName(country);
  el.innerHTML=history.map(m=>{
-  if(m.who==="error"){
-   return '<div class="msg chat-error"><div class="who">AI返答エラー</div><div>'+esc(m.text)+'</div>'+
-    '<button class="btn sm" '+(m.retrying?"disabled":"")+' onclick="retryFailedOverseasChat(\''+country.id+'\',\''+esc(m.id)+'\')">'+
-    (m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
-  }
-  return '<div class="msg '+(m.who==="me"?"me":"")+'"><div class="who">'+(m.who==="me"?esc(playerLabel()):esc(country.name))+'</div>'+esc(m.text)+'</div>';
+  if(m.who==="error")return '<div class="msg chat-error"><div class="who">AI返答エラー</div><div>'+esc(m.text)+'</div>'+
+   '<button class="btn sm" '+(m.retrying?"disabled":"")+' onclick="retryFailedOverseasChat(\''+country.id+'\',\''+esc(m.id)+'\')">'+(m.retrying?"再試行中…":"↻ 再試行")+'</button></div>';
+  return '<div class="msg '+(m.who==="me"?"me":"")+'"><div class="who">'+(m.who==="me"?esc(playerLabel()):esc(displayName))+'</div>'+esc(m.text)+'</div>';
  }).join("")+'<div class="dim" style="font-size:10.5px;text-align:center;margin-top:6px">— '+dateStr(S.day)+' ／ '+(aiOn()?"外部AI接続":"内蔵AI")+' —</div>';
  el.scrollTop=el.scrollHeight;
 }
 function openOverseasChatPicker(){
  const grid=$("chat-picker-grid"),title=$("m-chat-picker").querySelector("h2"),lead=$("m-chat-picker").querySelector(".lead");
  if(title)title.textContent="会話する国を選択";
- if(lead)lead.textContent="世界18か国の代表と個別に会話できます。地図から選ぶこともできます。";
+ if(lead)lead.textContent="18か国の代表と会話できます。各国は3勢力に分裂し、国内紛争と国際戦争が続いています。";
  grid.innerHTML=S.overseas.countries.map(country=>
   '<button class="chat-pref-btn '+(S.overseas.selected===country.id?"chosen":"")+'" onclick="startOverseasChat(\''+country.id+'\')">'+
-  '<b>'+country.flag+" "+esc(country.name)+'</b><span>'+(country.partner?"協力協定締結":"関係 "+Math.round(country.relation))+
+  '<b>'+country.flag+" "+esc(overseasDisplayName(country))+'</b><span>'+(country.partner?"協力協定締結・内戦継続":"国内3勢力・内戦継続")+
   '</span><small>'+esc(country.profile)+'</small><em>会話を始める →</em></button>'
  ).join("");
  openModal("m-chat-picker");
@@ -3285,7 +3445,7 @@ async function overseasAIReply(country,history){
  if(!aiOn())return localOverseasReply(country,history[history.length-1]?.text||"");
  const cfg=aiCfg(),messages=[{
   role:"system",
-  content:"あなたは"+country.name+"の代表者です。日本側の代表と自然な日本語で会話してください。堅苦しい定型文を避け、相手の話を受け止めて人間らしく答えます。国際協力、経済、文化、教育、外交について話します。軍事作戦や現実の攻撃手順は扱いません。返答は2〜5文程度です。国の特徴："+country.profile+" 現在の関係："+Math.round(country.relation)+"、影響力："+Math.round(country.influence)+"、協定："+(country.partner?"締結済":"未締結")
+  content:"あなたは"+overseasDisplayName(country)+"の代表者です。日本側の代表と自然な日本語で会話してください。外交・経済・文化・国内分裂の状況について話します。軍事作戦や現実の攻撃手順は扱いません。ナチス独裁体制など差別や侵略を伴う歴史体制は肯定・賛美せず、危機として扱います。返答は2〜5文程度です。国の特徴："+country.profile+" 現在の関係："+Math.round(country.relation)+"、影響力："+Math.round(country.influence)+"、国内勢力数："+(country.fragments||[]).length+"、国内安定度："+Math.round(country.stability)+"、歴史体制："+(country.historicalForm?overseasDisplayName(country):"現代体制")+"、協定："+(country.partner?"締結済":"未締結")
  }];
  messages.push(...history.slice(-10).filter(m=>m.who==="me"||m.who==="them").map(m=>({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,1400)})));
  const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
