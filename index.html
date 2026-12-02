@@ -1584,7 +1584,7 @@ async function externalWorldAIDecisions(ev){
   "難易度: "+difficultyConfig().label+"。国家一覧: "+JSON.stringify(agents);
  let response;
  try{
-  response=await fetchAIWithTimeout(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+  response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
    method:"POST",headers:aiRequestHeaders(cfg),
    body:JSON.stringify({model:cfg.model,temperature:.3,max_tokens:2200,
     messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。思考過程は出さず、指定JSONだけ返してください。"},
@@ -2076,7 +2076,7 @@ async function aiReply(id,txt,history=[]){
       })
     },20000);
   }catch(err){
-    if(err&&err.name==="AbortError")throw new Error("AIの応答が28秒以内に返りませんでした。Workerの生成処理が遅延しています。");
+    if(err&&err.name==="AbortError")throw new Error("AIの応答が20秒以内に返りませんでした。Workerの生成処理が遅延しています。");
     throw err;
   }
   let payload={};
@@ -2749,7 +2749,7 @@ async function testWorkersAI(){
   if(!endpoint){if(out)out.textContent='先にWorker URLを入力してください。';return;}
   if(out)out.textContent='接続中…';
   try{
-    const res=await fetchAIWithTimeout(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+    const res=await fetchAIWithRetry(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model:'@cf/google/gemma-4-26b-a4b-it',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},20000);
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
@@ -2763,7 +2763,7 @@ async function testWorkersAI(){
     const message=String(err&&err.message||err||"unknown error");
     if(out){
       out.textContent=message.includes("AbortError")||message.includes("aborted")
-        ?"接続テストが時間切れになりました。Workerからの応答が28秒以内に届いていません。WorkerのDeploy状況とAI実行ログを確認してください。"
+        ?"接続テストが時間切れになりました。Workerからの応答が20秒以内に届いていません。WorkerのDeploy状況とAI実行ログを確認してください。"
         :"接続失敗："+message;
     }
   }
