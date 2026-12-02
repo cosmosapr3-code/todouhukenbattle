@@ -1979,11 +1979,25 @@ function openChatPicker(){
   }).join("");
   openModal("m-chat-picker");
 }
+function initialChatGreeting(id){
+ const p=PREFS[id],owned=S.owner.reduce((n,o)=>n+(o===id?1:0),0);
+ const lines={
+  aggressive:"ふむ、我が県に何用だ？遠慮はいらぬ、用件を申してみよ。",
+  cautious:"来訪を確認した。まずは話を聞こう。急がず、順序立てて話してくれ。",
+  merchant:"おや、商談かね？政治でも雑談でも構わない。実のある話にしよう。",
+  proud:"我が県に足を運ぶとは見どころがある。さあ、用件を聞こうではないか。",
+  stoic:"話を聞こう。派手な言葉より、筋の通った話を期待している。",
+  opportunist:"これは面白い来客だ。さて、今日はどんな話を持ってきた？",
+  loyal:"よく来たな。誠意ある話なら歓迎しよう。気兼ねなく話してくれ。",
+  crafty:"ふふ、何か考えがあって来たのだろう？まずは話してみたまえ。"
+ };
+ return (lines[p.tr]||"ようこそ。まずは話を聞こう。")+" 現在、我が勢力は"+owned+"県を治めている。";
+}
 function startChatWith(id){
   if(!Number.isInteger(id)||id<0||id>=PREFS.length)return;
   SEL=id;
   const c=ensureChat(id);
-  if(!c.length)c.push({who:"them",day:S.day,text:`${PREFS[id].name}です。話を始めましょう。今日は何について話しますか。`});
+  if(!c.length)c.push({who:"them",day:S.day,text:initialChatGreeting(id)});
   closeModal("m-chat-picker");
   renderAll();
   focusChat();
