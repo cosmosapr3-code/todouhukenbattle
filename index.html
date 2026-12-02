@@ -1236,12 +1236,12 @@ async function externalWorldAIDecisions(ev){
   "targetは与えられた隣接県のidのみ。必要ない場合null。"+
   "全県に同じ行動をさせず、それぞれの性格・情勢に沿って異なる判断をしてください。"+
   "treatyは関係が悪い相手へ無理に申し込まない。軍事作戦の詳細は考えず、国境防衛や経済・外交の抽象的な結果だけを扱う。"+
-  "各県のreasonは短い公開用の判断要約、dialogueは相手への自然な日本語の発言にしてください。思考過程の逐語的な説明は出さず、JSONだけ返してください。"+
+  "各県のreasonは短い公開用要約、dialogueは自信があり少し偉そうで威厳のある自然な日本語にしてください。相手を罵倒せず、県の個性を出し、同じ定型文を繰り返さない。思考過程の逐語的な説明は出さず、JSONだけ返してください。"+
   '形式: {"decisions":[{"id":県id,"action":"上記のaction","target":相手県idまたはnull,"reason":"短い理由","dialogue":"会話文"}]}'+
   "難易度: "+difficultyConfig().label+"。国家一覧: "+JSON.stringify(agents);
  const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
   method:"POST",headers:aiRequestHeaders(cfg),
-  body:JSON.stringify({model:cfg.model,temperature:.35,response_format:{type:"json_object"},max_tokens:4200,
+  body:JSON.stringify({model:cfg.model,temperature:.35,response_format:{type:"json_object"},max_tokens:3200,
    messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。JSONのみ返します。"},
     {role:"user",content:prompt}]})
  });
@@ -1552,33 +1552,43 @@ function gameSnapshotFor(id){
       territory:S.owner.reduce((a,o,i)=>a.concat(o===id?[PREFS[i].name]:[]),[])}
   };
 }
+function exactEchoRequest(text){
+  const t=String(text||"").trim();
+  const quoted=t.match(/[「『"]([^「」『』"]{1,40})[」』"]/);
+  if(quoted&&/(?:って)?(?:送って|返して|言って|出して)/.test(t.slice(quoted.index+quoted[0].length)))return quoted[1].trim();
+  const conditional=t.match(/(?:わかる|理解できる|把握できる)[^。\n]{0,22}?(?:なら|ならば)\s*([^\s]{1,24}?)\s*(?:って)?(?:送って|返して|言って|出して)/);
+  if(conditional)return conditional[1].trim();
+  return "";
+}
 async function aiReply(id,txt,history=[]){
-  const c=aiCfg(),snap=gameSnapshotFor(id);
-  const sys=`あなたは日本の都道府県を擬人化したゲーム内の会話相手「${PREFS[id].name}」です。
-性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）
-地域の情報: ${PREFS[id].f}
-必ず直前の発言の意味を読み、会話の流れに沿って自然な日本語で返答してください。
-挨拶には挨拶で返す。質問には質問の答えを返す。謝罪・感謝・提案・雑談はそれぞれ内容に沿って返す。
-毎回、県の歴史や特徴を無理に持ち出さない。定型句、「三日待て」、同じ言い回しの繰り返しは禁止。
-具体的な歴史上の事実がデータにない場合は作らない。関係値・好感度の数字を使わず、会話だけを行う。
-相手は「${playerLabel()}」。1〜3文。JSONだけ返す: {"text":"返答"}`;
+  const c=aiCfg();
+  const sys=`あなたは日本の都道府県を擬人化したゲームの会話相手「${PREFS[id].name}」。
+性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）。地域情報: ${PREFS[id].f}。
+口調は自信満々で少し偉そう。上品な尊大さがあり、相手を軽く見下ろすような余裕を出す。ただし罵倒・人格攻撃はしない。
+最重要: 相手の文章の意味と会話の流れを正確に読み、聞かれたことへ最初に直接答える。意味が明確なら確認質問をしない。
+「わかるなら○○と言って」「○○って送って」など指定文字列を出す依頼は、指定された文字列をそのまま返す。説明・前置き・確認を付け足さない。
+挨拶には挨拶、質問には回答、冗談には冗談、命令には実行結果で返す。曖昧でない発言に「前提を確認したい」「具体的にして」などの定型文で逃げない。
+県の歴史や特徴は話題に関係するときだけ使う。「三日待て」などの決まり文句や同じ返答の反復は禁止。
+日本語で短く、基本1文、長くても2文。相手は「${playerLabel()}」。
+JSONのみ: {"text":"返答"}`;
   const messages=[{role:"system",content:sys}];
-  (history||[]).slice(-13,-1).forEach(m=>{
-    messages.push({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,700)});
+  (history||[]).slice(-7,-1).forEach(m=>{
+    messages.push({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,320)});
   });
-  messages.push({role:"user",content:"ゲーム状況: "+JSON.stringify(snap)+"\n直近の発言: "+txt});
+  messages.push({role:"user",content:String(txt||"").slice(0,1000)});
   const res=await fetch(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
     method:"POST",headers:aiRequestHeaders(c),
-    body:JSON.stringify({model:c.model,temperature:.65,max_tokens:350,
+    body:JSON.stringify({model:c.model,temperature:.42,max_tokens:140,
       messages:messages,response_format:{type:"json_object"}})
   });
   if(!res.ok)throw new Error("HTTP "+res.status);
   const j=await res.json(),raw=j?.choices?.[0]?.message?.content||"";
   const o=JSON.parse(raw.replace(/```json|```/g,"").trim());
   if(!o.text)throw new Error("empty reply");
-  return String(o.text).slice(0,700);
-}
-async function respondTo(id,txt,history=[]){
+  return String(o.text).slice(0,240);
+}async function respondTo(id,txt,history=[]){
+  const echo=exactEchoRequest(txt);
+  if(echo)return {text:echo,fx:""};
   if(aiOn()){
     try{return {text:await aiReply(id,txt,history),fx:""};}
     catch(err){console.warn("LLM chat failed; use local semantic AI",err);}
