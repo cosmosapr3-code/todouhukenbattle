@@ -1104,18 +1104,32 @@ function resolveAction(text){
     msg=tgt!==null?`${byId(tgt).name}の内情を探った。兵力${S.mil[tgt]}／経済${S.eco[tgt]}。`:"偵察隊を各方面に放った。";
     ev.push({k:"recon",cap:"斥候、各地の動向を報告",e:"🔭",art:"misc",body:"各地の兵力と意図が少しずつ見えてきた。"});
   }
+  else if(main==="invite"){
+    const tgt=places[0]?places[0].id:null;
+    if(tgt!==null&&S.owner[tgt]!==S.player){
+      const leader=S.owner[tgt];
+      S.rel[leader]=clamp((Number(S.rel[leader])||0)+3,-100,100);
+      S.aiTrust[leader]=clamp((Number(S.aiTrust[leader])||50)+1,0,100);
+      msg=PREFS[leader].name+"へ使節を送り、会談を申し入れました。";
+      ev.push({k:"diplomacy",a:S.player,b:leader,cap:P.name+"が"+PREFS[leader].name+"に会談を申し入れ",e:"📨",art:"diplo",
+       body:"両県の代表が話し合いの場を設け、今後の協力や懸案について意見を交わすことになった。"});
+    }else{
+      S.morale=clamp(S.morale+2,0,100);
+      msg="指示を受け、評議会で今後の方針を整理しました。";
+      ev.push({k:"misc",cap:"評議会で方針を整理",e:"🏛",art:"misc",body:"家老たちが集まり、届いた指示をもとに今後の政策や外交方針を話し合った。"});
+    }
+  }
   else{
     const tgt=places[0]?places[0].id:null;
-    S.morale=clamp(S.morale+2,0,100);
-    msg="指示の内容を確認しました。実行したい行動をもう少し具体的に指定してください。";
-    ev.push({k:"misc",cap:"評議の日",e:"🏛",art:"misc",body:"家老たちが集い、次なる手を論じた。"});
+    S.morale=clamp(S.morale+1,0,100);
+    msg="指示を受け、関係者を集めて対応方針を整理しました。";
+    ev.push({k:"misc",cap:"指示を受けて対応方針を整理",e:"🏛",art:"misc",body:"届いた指示を受け、関係者が対応方針を検討した。"});
   }
   S.log.push({day:S.day,turn:S.turn,txt:`<b>${text.slice(0,40)}</b> — ${msg}`});
   return {msg,ev,main,places};
 }
 /* ================= ターン解決 ================= */
 function addAction(){
-  if(S&&S.turnReport){toast("先にターン結果を確認して、次のターンへ進んでください。");return;}
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
   if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
@@ -1143,7 +1157,7 @@ function updateWorldClockUI(){
 }
 function startWorldClock(){
  if(WORLD_TIMER)clearInterval(WORLD_TIMER);WORLD_RUNNING=true;
- WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.turnReport&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
+ WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
  updateWorldClockUI();
 }
 function toggleWorldClock(){
@@ -1152,7 +1166,6 @@ function toggleWorldClock(){
 }
 async function endTurn(autoTick=false){
  if(!S||S.over||WORLD_TICK_BUSY)return;
- if(S.turnReport){toast("ターン結果を確認してから次のターンへ進んでください。");return;}
  const directText=$("action-input")?.value.trim();
  if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
  WORLD_TICK_BUSY=true;
@@ -1190,7 +1203,11 @@ async function endTurn(autoTick=false){
    events:reportEvents,mapChanges:mapChanges,
    outcome:S.over?{title:S.over.title,body:S.over.body}:null
   };
-  renderAll();save();openTurnReport();
+  // 結果確認の追加クリックは不要。内容を記録し、直ちに次ターンへ進行する。
+  S.mapAnimations=mapChanges;
+  renderAll();save();
+  if(ev.length)showWorldEventEffects(ev);
+  toast("第"+resolvedTurn+"ターンを処理しました。第"+S.turn+"ターンです。");
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
  finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
@@ -1836,21 +1853,23 @@ async function respondTo(id,txt,history=[]){
   return {...replyTo(id,txt,history),fallback:true,error:"外部AIが無効です"};
 }
 const ORDER_SEMANTIC_RULES=[
- {intent:"attack",re:/侵攻|攻め込|攻め|攻撃|攻略|制圧|占領|奪取/g},
- {intent:"ally",re:/同盟|手を組|協力|連携|不可侵|停戦|相互支援/g},
- {intent:"trade",re:/交易|貿易|取引|物流|輸出|輸入|市場を開/g},
- {intent:"invest",re:/投資|経済(?:を|の)?強化|開発|整備|建設|発展|育成|インフラ/g},
- {intent:"recruit",re:/徴兵|兵力(?:を|の)?増強|増員|募兵|兵を集|軍備/g},
- {intent:"defense",re:/防衛|守備|防備|守りを固|国境を固|要塞/g},
- {intent:"recon",re:/偵察|調査|情報収集|調べ|視察|内情を探/g},
+ {intent:"attack",re:/侵攻|攻め込|攻め|攻撃|攻略|制圧|占領|奪取|倒す|倒そう|取り戻|奪い返|戦争を仕掛|攻勢/g},
+ {intent:"ally",re:/同盟|手を組|協力|連携|不可侵|停戦|相互支援|味方にな|仲間にな|力を合わせ/g},
+ {intent:"support",re:/援軍|派兵|兵力.{0,10}(?:送|派遣|援助|支援)|兵.{0,8}(?:送|派遣|援助)|部隊.{0,10}(?:送|派遣)/g},
+ {intent:"trade",re:/交易|貿易|取引|物流|輸出|輸入|市場を開|物資を融通|資金援助|物資支援/g},
+ {intent:"invest",re:/投資|経済(?:を|の)?強化|開発|整備|建設|発展|育成|インフラ|工場を建|施設を建|産業を育/g},
+ {intent:"recruit",re:/徴兵|兵力(?:を|の)?(?:増強|増や|補充)|増員|募兵|兵を集|軍備|軍を強化/g},
+ {intent:"defense",re:/防衛|守備|防備|守りを固|国境を固|要塞|守りを強化|防御を固/g},
+ {intent:"recon",re:/偵察|調査|情報収集|調べ|視察|内情を探|様子を見|状況を確認/g},
  {intent:"sabotage",re:/工作|妨害|攪乱|内通/g},
  {intent:"threat",re:/威圧|脅し|圧力|警告|最後通牒/g},
  {intent:"demand",re:/要求|譲れ|渡せ|提供させ|差し出せ/g},
- {intent:"invite",re:/会談|会議|交渉|相談|提案|打ち合わせ|話し合/g}
+ {intent:"invite",re:/会談|会議|交渉|相談|提案|打ち合わせ|話し合|会いに行|使節を送/g}
 ];
 const ORDER_REASONS={
  attack:"領土への攻勢を指示として読み取り、対象と前線を確認します。",
  ally:"協力・同盟の提案として読み取り、相手と条件を確認します。",
+ support:"兵力支援の指示として読み取り、送り先と支援可能量を確認します。",
  trade:"交易・物流の提案として読み取り、経済行動を行います。",
  invest:"地域の開発・整備を優先する指示として読み取りました。",
  recruit:"兵力を増やす指示として読み取りました。",
@@ -1859,8 +1878,7 @@ const ORDER_REASONS={
  sabotage:"対象への工作を指示として読み取りました。",
  threat:"外交的な圧力をかける指示として読み取りました。",
  demand:"相手へ条件・譲歩を求める指示として読み取りました。",
- invite:"会談・交渉を行う指示として読み取りました。",
- clarify:"実行する行動を特定できませんでした。目的や対象をもう少し具体的にしてください。"
+ invite:"会談・交渉を行う指示として読み取りました。"
 };
 function localOrderPlan(text){
  const found=findPlaces(text),all=[];
@@ -1878,7 +1896,13 @@ function localOrderPlan(text){
  const unique=[];
  for(const hit of all){if(!unique.length||unique[unique.length-1].intent!==hit.intent)unique.push(hit);}
  const selected=unique.slice(0,3);
- if(!selected.length)return {intent:"clarify",target:null,reason:ORDER_REASONS.clarify,steps:[{intent:"clarify",target:null,reason:ORDER_REASONS.clarify}],source:"内蔵AI・意味解析"};
+ if(!selected.length){
+  // 判定できない自由文もclarifyで止めず、対象があれば会談、なければ評議として処理する。
+  const target=found.length?found[0].id:(SEL!==null&&SEL!==S.player?SEL:null);
+  const reason=target===null?"自由な指示を受け、評議会で方針を整理します。":"自由な指示を受け、"+PREFS[target].name+"との会談・協議として扱います。";
+  const step={intent:"invite",target:target,reason:reason};
+  return {intent:"invite",target:target,reason:reason,steps:[step],source:"内蔵AI・自然文補完"};
+ }
  const steps=selected.map(hit=>{
   const nearest=found.slice().sort((a,b)=>Math.abs(a.at-hit.at)-Math.abs(b.at-hit.at))[0];
   const target=nearest?nearest.id:(SEL!==null&&SEL!==S.player?SEL:null);
@@ -1892,8 +1916,9 @@ async function planPlayerDirective(text){
  try{
   const snapshot=gameSnapshotFor(S.player);
   const prompt="日本語の自然文によるゲーム指示を意味で解釈してください。単語の一致だけで決めず、文脈・否定・条件・対象県・複数の依頼を読み取ります。"+
-   "利用可能なintent: attack, ally, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite, clarify。"+
-   "複数の行動が明記されている場合は、重要な順に最大3件をactionsに分ける。否定された行動は実行しない。曖昧ならclarifyを返す。"+
+   "利用可能なintent: attack, ally, support, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite。"+
+   "複数の行動が明記されている場合は、重要な順に最大3件をactionsに分ける。否定された行動は実行しない。"+
+   "意味が完全には特定できなくてもclarifyは返さない。最も近い行動へ分類する。どうしても実行行動が分からない自由文はinvite（評議・会談）に分類する。兵力を送る・援軍を出す・派兵する指示はsupportに分類する。"+
    "対象は47都道府県の名前またはnull。ゲーム内にない結果を捏造しない。JSONだけ返してください。"+
    '形式: {"actions":[{"intent":"上記","target":"都道府県名またはnull","reason":"実行判断の短い説明"}]}'+
    "世界の状況: "+JSON.stringify(snapshot)+"\nプレイヤーの指示: "+text;
@@ -1905,7 +1930,7 @@ async function planPlayerDirective(text){
   if(!response.ok)throw new Error("HTTP "+response.status);
   const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
   const parsed=JSON.parse(raw.replace(/```json|```/g,"").trim());
-  const allowed=new Set([...ORDER_SEMANTIC_RULES.map(x=>x.intent),"clarify"]);
+  const allowed=new Set(ORDER_SEMANTIC_RULES.map(x=>x.intent));
   const rawSteps=Array.isArray(parsed.actions)?parsed.actions:[parsed];
   const steps=[];
   for(const item of rawSteps.slice(0,3)){
@@ -1933,7 +1958,34 @@ async function planPlayerDirective(text){
 function executePlannedDirective(plan,originalText){
  const command={attack:"侵攻",ally:"同盟",trade:"交易",recruit:"徴兵",defense:"防衛",
   recon:"偵察",sabotage:"工作",threat:"威圧",demand:"要求",invite:"会談"};
- if(plan.intent==="clarify")return {msg:"AI判断：指示の目的を特定できませんでした。実行したい行動と対象をもう少し具体的に書いてください。",ev:[]};
+ if(plan.intent==="clarify"){
+  const fallback=localOrderPlan(originalText||"");
+  plan=fallback.steps&&fallback.steps[0]?fallback.steps[0]:{intent:"invite",target:fallback.target,reason:fallback.reason};
+ }
+ if(plan.intent==="support"){
+  const target=Number.isInteger(plan.target)?plan.target:null;
+  if(target===null){
+   const msg="兵力支援の指示を受けました。送り先が指定されていないため、今回は軍議で派遣先を検討します。";
+   return {msg,ev:[{k:"support",cap:"兵力支援の派遣先を検討",e:"🪖",art:"politics",body:msg}]};
+  }
+  const leader=S.owner[target],recipient=PREFS[leader].name;
+  const qtyMatch=String(originalText||"").match(/([0-9０-９]+)\s*万/);
+  const requested=qtyMatch?Number(qtyMatch[1].replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))):Math.max(1,Math.min(8,Math.round(S.troops*.1)));
+  const amount=Math.max(0,Math.min(Math.round(requested),Math.floor(S.troops)));
+  if(leader!==S.player&&!S.ally[leader]){
+   S.rel[leader]=clamp((Number(S.rel[leader])||0)+2,-100,100);
+   const msg=recipient+"へ兵力支援を申し入れました。まだ同盟関係がないため、兵力の移動は相手の合意後に行います。";
+   return {msg,ev:[{k:"support",a:S.player,b:leader,cap:msg,e:"📨",art:"diplo",body:"支援の申し入れを送り、相手側の返答を待つことになった。"}]};
+  }
+  if(amount<=0){
+   const msg="支援に回せる兵力がありません。";
+   return {msg,ev:[{k:"support",cap:msg,e:"📦",art:"politics",body:msg}]};
+  }
+  S.troops-=amount;S.mil[target]=Math.max(0,Math.round(S.mil[target]||0))+amount;
+  const msg=recipient+"へ兵力"+amount+"万を送りました。";
+  S.log.push({day:S.day,turn:S.turn,txt:esc(msg)});
+  return {msg,ev:[{k:"support",a:S.player,b:leader,tile:target,cap:msg,e:"🪖",art:"diplo",body:"予備兵力から支援部隊を送り、受け入れ先の守備力が増加した。"}]};
+ }
  if(plan.intent==="invest"){
   const owned=playerTiles();
   if(!owned.length)return {msg:"自領がないため投資を実行できません。",ev:[]};
@@ -2815,7 +2867,7 @@ function startVoice(target){
   }
   renderAll();
   loadPrefectureShapes();
-  if(S.turnReport)openTurnReport();
+  // 保存済みの旧ターン報告は履歴データとして残し、再開時に確認画面は表示しない。
   // 新規・再開とも自動ターン進行は停止状態。プレイヤーが指示して進行する。
   WORLD_RUNNING=false;updateWorldClockUI();
 })();
