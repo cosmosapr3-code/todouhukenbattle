@@ -18,6 +18,7 @@
 
 const SERVICE_NAME = "todouhukenbattle-ai";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
+const WORKER_BUILD = "2026-12-02-thinking-disabled";
 
 /*
  * ゲームを公開している場所のOrigin。
@@ -56,7 +57,14 @@ function normalizeOrigin(origin) {
 }
 
 function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(normalizeOrigin(origin));
+  const value=normalizeOrigin(origin);
+  if(!value)return false;
+  if(value==="null")return true;
+  try{
+    const parsed=new URL(value);
+    // GitHub Pagesだけに固定せず、HTTPSの公開ゲームOriginを許可する。
+    return parsed.protocol==="https:" || parsed.protocol==="http:";
+  }catch(error){return false;}
 }
 
 function corsHeaders(origin) {
@@ -161,42 +169,36 @@ async function checkOptionalCloudflareRateLimit(request, env) {
   }
 }
 
-function extractText(result) {
-  if (typeof result === "string") {
-    return result;
+function extractText(result, depth) {
+  depth=depth||0;
+  if(depth>6||result==null)return "";
+  if(typeof result==="string")return result.trim();
+  if(Array.isArray(result))return result.map(x=>extractText(x,depth+1)).filter(Boolean).join("\\n");
+  if(typeof result!=="object")return "";
+  for(const key of ["response","output_text","generated_text","text","content"]){
+    if(result[key]!=null){const value=extractText(result[key],depth+1);if(value)return value;}
   }
-
-  if (!result || typeof result !== "object") {
-    return "";
+  if(Array.isArray(result.choices)){
+    for(const choice of result.choices){
+      const message=choice&&(choice.message||choice.delta);
+      if(message){const value=extractText(message.content,depth+1);if(value)return value;}
+      const choiceText=extractText(choice&&choice.text,depth+1);if(choiceText)return choiceText;
+    }
   }
-
-  const direct =
-    result.response ??
-    result.output_text ??
-    result.generated_text ??
-    result.text ??
-    result.content;
-
-  if (typeof direct === "string") {
-    return direct;
+  for(const key of ["result","output","data","message"]){
+    if(result[key]!=null){const value=extractText(result[key],depth+1);if(value)return value;}
   }
-
-  if (Array.isArray(direct)) {
-    return direct.map(function (item) {
-      if (typeof item === "string") return item;
-      if (item && typeof item.text === "string") return item.text;
-      return "";
-    }).join("");
-  }
-
-  if (result.choices &&
-      result.choices[0] &&
-      result.choices[0].message &&
-      typeof result.choices[0].message.content === "string") {
-    return result.choices[0].message.content;
-  }
-
   return "";
+}
+function describeAIResult(result){
+  if(result==null)return "返却値がnullです。";
+  if(typeof result!=="object")return "返却値の型: "+typeof result;
+  const keys=Object.keys(result).slice(0,20);
+  const choice=Array.isArray(result.choices)?result.choices[0]:null;
+  const message=choice&&choice.message;
+  return "返却値のキー: "+keys.join(", ")+
+    (choice?" / choices[0]: "+Object.keys(choice).join(", "):"")+
+    (message?" / message: "+Object.keys(message).join(", "):"");
 }
 
 function normalizeMessages(input) {
@@ -379,7 +381,7 @@ async function handleChatCompletion(request, env, origin) {
       : Number(body.max_tokens != null ? body.max_tokens : 700);
 
   const maxTokens = Number.isFinite(rawMaxTokens)
-    ? Math.max(64, Math.min(Math.floor(rawMaxTokens), MAX_OUTPUT_TOKENS))
+    ? Math.max(256, Math.min(Math.floor(rawMaxTokens), MAX_OUTPUT_TOKENS))
     : 700;
 
   const rawTemperature = Number(
@@ -397,16 +399,21 @@ async function handleChatCompletion(request, env, origin) {
       messages: messages,
       max_tokens: maxTokens,
       temperature: temperature,
-      response_format: responseFormat
+      response_format: responseFormat,
+      // GLM-4.7-Flashはthinkingが既定で有効。ゲーム対話では最終回答を優先する。
+      reasoning_effort: null,
+      chat_template_kwargs: { enable_thinking: false },
+      stream: false
     });
 
     const answer = extractText(result);
 
     if (!answer || !answer.trim()) {
       return errorResponse(
-        "AIから空の返答が届きました。もう一度試してください。",
+        "Workers AIから最終回答テキストを取得できませんでした。",
         502,
-        origin
+        origin,
+        describeAIResult(result)
       );
     }
 
