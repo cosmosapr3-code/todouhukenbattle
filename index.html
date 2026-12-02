@@ -1849,7 +1849,7 @@ function showAllianceMeeting(groupId,meetingId){
  if(body)body.innerHTML=allianceMeetingTranscript(meeting);
  const pending=getAllianceMeetingPending(meeting);
  if(body&&pending.length){
-  body.innerHTML+='<button class="btn sm" style="margin-top:8px" onclick="resumeAllianceGroupMeeting(\''+esc(group.id)+'\',\''+esc(meeting.id)+'\')">未発言の県から会議を再開（残り'+pending.length+'県）</button>';
+  body.innerHTML+='<button class="btn sm" style="margin-top:8px" onclick="resumeAllianceGroupMeeting(\''+esc(group.id)+'\',\''+esc(meeting.id)+'\')">未発言の参加勢力から会議を再開（残り'+pending.length+'勢力）</button>';
  }
  const progress=$("alliance-meeting-progress");
  if(progress)progress.textContent=meeting.status==="complete"?"会議終了":meeting.speeches.length+"参加勢力が発言済み";
