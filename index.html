@@ -105,6 +105,7 @@ svg#map.dragging{cursor:grabbing}
 #map .tile text.crown{fill:#7b1f1f;font-size:9px}
 #map .tile.annexed rect{opacity:.92}
 #map .tile.mine .land{stroke:#8f2f22;stroke-width:1.9}
+#map .tile.allied .land{stroke:#5f7fa6;stroke-width:2;stroke-dasharray:3 1.5}
 #map .tile .land.territory-changing{stroke:#fff2ad;stroke-width:2.8;transform-box:fill-box;transform-origin:center;animation:territoryCapture 1.9s cubic-bezier(.2,.75,.25,1) both}
 @keyframes territoryCapture{
  0%{fill:var(--old-fill);filter:brightness(1);opacity:.92}
@@ -1139,7 +1140,10 @@ function clearSave(){ try{localStorage.removeItem(SAVE_KEY);}catch(e){} toast("�
 
 /* ---- 集計 ---- */
 function ownedBy(id){ return S.owner.reduce((a,o,i)=>a+(o===id?1:0),0); }
-function playerTiles(){ return S.owner.reduce((a,o,i)=>{ if(o===S.player)a.push(i); return a;},[]) }
+// プレイヤー本人の領土と同盟国が支配する県を、自陣営の領土として数える。
+function isPlayerFriendlyOwner(ownerId){return !!S&&(ownerId===S.player||!!S.ally?.[ownerId]);}
+function isPlayerFriendlyTile(tileId){return !!S&&Number.isInteger(tileId)&&tileId>=0&&tileId<47&&isPlayerFriendlyOwner(S.owner[tileId]);}
+function playerTiles(){ return S.owner.reduce((a,o,i)=>{ if(isPlayerFriendlyOwner(o))a.push(i); return a;},[]) }
 function blocs(){
   const m={}; S.owner.forEach((o,i)=>{ (m[o]=m[o]||[]).push(i); });
   return Object.entries(m).map(([o,t])=>({owner:+o,tiles:t,mil:t.reduce((a,i)=>a+S.mil[i],0),
@@ -1186,10 +1190,10 @@ function captureTerritory(target,newOwner){
   }
   return changes;
 }
-function frontsOf(ownerId){ // 他勢力と接している自領
-  const out=[];
-  S.owner.forEach((o,i)=>{ if(o!==ownerId) return;
-    NB[i].forEach(n=>{ if(S.owner[n]!==ownerId) out.push({from:i,to:n}); });
+function frontsOf(ownerId){ // プレイヤーの前線には同盟国の領土も含める。
+  const out=[],belongs=o=>ownerId===S.player?isPlayerFriendlyOwner(o):o===ownerId;
+  S.owner.forEach((o,i)=>{ if(!belongs(o)) return;
+    NB[i].forEach(n=>{ if(!belongs(S.owner[n])) out.push({from:i,to:n}); });
   });
   return out;
 }
@@ -1271,13 +1275,13 @@ const numInText=t=>{const m=t.match(/([0-9０-９]+)\s*(万|億|千|割|%)?/);re
 
 /* ================= 戦力計算 ================= */
 function frontierOf(target){
-  const own=NB[target].filter(n=>S.owner[n]===S.player);
+  const own=NB[target].filter(n=>isPlayerFriendlyTile(n));
   return own;
 }
 function playerAtk(){
   const t=playerTiles(); if(!t.length) return 10;
   const mil=t.reduce((a,i)=>a+S.mil[i],0)/t.length;
-  const allyPower=S.owner.filter((o,i)=>o===S.player&&S.ally[i]).length;
+  const allyPower=S.owner.filter(o=>o!==S.player&&!!S.ally?.[o]).length;
   return (mil*0.6+S.troops*0.11+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16))*difficultyConfig().playerPower;
 }
 function defOf(t){
@@ -1295,7 +1299,7 @@ function resolveAction(text){
   const P={...byId(S.player),name:playerLabel()};
 
   if(main==="attack"){
-    const cand=places.filter(p=>S.owner[p.id]!==S.player);
+    const cand=places.filter(p=>!isPlayerFriendlyTile(p.id));
     // 指定された県なら距離・隣接関係を問わず侵攻対象にできる。
     const chosen=cand[0]||null;
     const tgt=chosen?chosen.id:null;
@@ -1330,12 +1334,12 @@ function resolveAction(text){
     if(tgt===null){
       msg="同盟先の県名を読み取れませんでした。「青森と同盟を組む」のように県名を指定してください。";
     }
-    else if(tgt===S.player||S.owner[tgt]===S.player){
-      msg=PREFS[tgt].name+"はあなた自身の操作県（自陣営）です。自分の県とは同盟を結べないため、別の県を指定してください。";
+    else if(isPlayerFriendlyTile(tgt)){
+      msg=PREFS[tgt].name+"はすでにあなたの自陣営（同盟国を含む）に属しています。別の県を指定してください。";
     }
     else{
       const leader=S.owner[tgt],trait=PREFS[leader].tr;
-      if(leader===S.player){msg=PREFS[tgt].name+"はすでにあなたの自陣営に属しています。別の県を指定してください。";}
+      if(isPlayerFriendlyOwner(leader)){msg=PREFS[tgt].name+"はすでにあなたの自陣営に属しています。別の県を指定してください。";}
       else if(S.ally[leader]){msg=PREFS[leader].name+"とは、すでに同盟を結んでいます。";}
       else{
         const chance=trait==="loyal"?.82:trait==="cautious"?.46:trait==="aggressive"?.38:.64;
@@ -2161,18 +2165,18 @@ async function aiPhase(ev){
  targets.sort((a,b)=>b.b.power-a.b.power);
  targets.slice(0,cfg.attackLimit).forEach(({b,edges})=>{
   const edge=pick(edges),tgt=edge.to;
-  if(S.owner[tgt]===S.player&&S.ally[b.owner])return;
-  if(S.owner[tgt]===S.player&&S.turn<=(S.startProtectionUntil||0)){
+  if(isPlayerFriendlyTile(tgt)&&isPlayerFriendlyOwner(b.owner))return;
+  if(isPlayerFriendlyTile(tgt)&&S.turn<=(S.startProtectionUntil||0)){
    ev.push({k:"def",cap:byId(b.owner).name+"の動きを察知。"+byId(tgt).name+"の初期防衛線を維持。",e:"🛡",art:"war",body:"新勢力の立ち上がり期間のため、拠点の防衛体制が整うまで攻勢は届かなかった。"});
    return;
   }
   const atk=(S.mil[tgt]*.4+(b.mil/b.tiles.length)*.42+rnd(0,14))*cfg.aiMilitary;
-  let def=S.mil[tgt]*.6+rnd(0,14);if(S.owner[tgt]===S.player)def+=(S.defBoost||0);
+  let def=S.mil[tgt]*.6+rnd(0,14);if(isPlayerFriendlyTile(tgt))def+=(S.defBoost||0);
   if(atk>def){
    const prev=S.owner[tgt];
    const territoryChanges=captureTerritory(tgt,b.owner);
    S.mil[tgt]=Math.round(S.mil[tgt]*.9);
-   if(prev===S.player){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
+   if(isPlayerFriendlyOwner(prev)){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
    ev.push({k:"ai",tile:tgt,territoryChanges,a:b.owner,b:prev,attacker:b.owner,defender:prev,
     cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",
     body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
@@ -2907,7 +2911,7 @@ function executePlannedDirective(plan,originalText){
  if(plan.intent==="invest"){
   const owned=playerTiles();
   if(!owned.length)return {msg:"自領がないため投資を実行できません。",ev:[]};
-  const target=plan.target!==null&&S.owner[plan.target]===S.player?plan.target:owned.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
+  const target=plan.target!==null&&isPlayerFriendlyTile(plan.target)?plan.target:owned.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
   const cost=Math.min(12,Math.max(4,Math.round(S.funds*.08)));
   if(S.funds<cost)return {msg:"投資資金が不足しています。交易で資金を確保してください。",ev:[]};
   S.funds-=cost;const gain=4+Math.round(difficultyConfig().playerIncome*2);
@@ -3105,13 +3109,13 @@ function renderMap(){
   const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}let out="";
   const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
-    const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isSel=SEL===p.id;
+    const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isAllied=!isMine&&!!S.ally?.[own],isSel=SEL===p.id;
     const change=mapChanges.get(p.id),oldColor=change&&PREFS[change.fromOwner]?PREFS[change.fromOwner].color:op.color;
     const landClass="land"+(change&&change.fromOwner!==change.toOwner?" territory-changing":"");
     const landStyle=change&&change.fromOwner!==change.toOwner?' style="--old-fill:'+oldColor+';--new-fill:'+op.color+'"':"";
     const sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
     if(sh){
-      out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
+      out+=`<g class="tile ${isMine?"mine":""} ${isAllied?"allied":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
         <title>${p.name} ／ 支配：${op.name} ／ 兵力 ${S.mil[p.id]} ／ 経済 ${S.eco[p.id]}</title>
         <path class="${landClass}"${landStyle} d="${sh.d}" fill="${op.color}" fill-rule="evenodd"/>
         <circle class="map-dot" cx="${sh.label[0]}" cy="${sh.label[1]}" r="2.1"/>
@@ -3119,7 +3123,7 @@ function renderMap(){
       </g>`;
     }else{
       const dx=TW/2+Math.sin((p.id+1)*1.7)*7,dy=TH/2+Math.cos((p.id+1)*1.3)*6;
-      out+=`<g class="tile ${isMine?"mine":""} ${isSel?"sel":""}" data-i="${p.id}" transform="translate(${p.gx*TW},${p.gy*TH})">
+      out+=`<g class="tile ${isMine?"mine":""} ${isAllied?"allied":""} ${isSel?"sel":""}" data-i="${p.id}" transform="translate(${p.gx*TW},${p.gy*TH})">
         <path class="${landClass}"${landStyle} d="${mapTilePath(p.id)}" fill="${op.color}"/>
         <circle class="map-dot" cx="${dx}" cy="${dy}" r="2.4"/><text x="${TW/2}" y="${TH/2+3}">${p.name}</text>
       </g>`;
@@ -3143,7 +3147,8 @@ function renderMap(){
 function showTip(ev,id){
   const p=PREFS[id],own=PREFS[S.owner[id]];
   const t=$("tip");
-  t.innerHTML=`<b>${p.name}</b>${S.owner[id]===id?"":"（"+own.name+"領）"}<br>
+  const ownership=S.owner[id]===S.player?"（自領）":(S.ally?.[S.owner[id]]?"（同盟国領・自陣営）":(S.owner[id]===id?"（独立勢力）":"（"+own.name+"領）"));
+  t.innerHTML=`<b>${p.name}</b>${ownership}<br>
     支配: ${own.name}<br>
     兵力 ${S.mil[id]} ／ 経済 ${S.eco[id]}<br>
     <span style="opacity:.75">${TR_NAME[p.tr]}・${p.f}</span>`;
@@ -3422,7 +3427,7 @@ function openStats(){
   const maxP=Math.max(...bl.map(b=>b.power),1);
   $("stats-body").innerHTML=`
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px">
-      <div><span class="dim">支配</span> <b>${mine.tiles}</b>/47</div>
+      <div><span class="dim">自陣営（同盟国含む）</span> <b>${playerTiles().length}</b>/47</div>
       <div><span class="dim">資金</span> <b>${S.funds}</b>億</div>
       <div><span class="dim">兵力</span> <b>${Math.round(S.troops)}</b>万</div>
       <div><span class="dim">民心</span> <b>${S.morale}</b></div>
@@ -3484,7 +3489,7 @@ function openHelp(){
   <h3 style="font-size:12.5px;margin:14px 0 5px">4. 常時稼働するAIワールド</h3>
   <p style="font-size:12px;line-height:1.9;margin:0">ゲーム開始直後からAI世界が常時稼働する。プレイヤーは自由文で指示し、参謀AIが意図・対象・実行可能性を判断してゲーム内行動へ変換する。他の46県も、それぞれの目標・性格・資金・記憶・外交関係から独立して政策・交易・協定・防衛・軍備を判断する。</p>
   <h3 style="font-size:12.5px;margin:14px 0 5px">5. 連動するシステム</h3>
-  <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、記録に同時に反映される。47県すべてを支配すれば統一、自県を失えば滅亡。</p>`;
+  <p style="font-size:12px;line-height:1.9;margin:0">1ターン＝3日。行動の結果は地図の色、経済（資金・収入）、新聞、記録に同時に反映される。自領と同盟国の領土を合わせて47県を確保すると日本統一。同盟国の県も自陣営の県数・収入・前線に含まれます。</p>`;
   openModal("m-help");
 }
 
@@ -3966,8 +3971,9 @@ function startVoice(target){
     }
     ensureWorldAIState();
     if(!S.phase)S.phase="japan";
+    if(!Array.isArray(S.ally))S.ally=PREFS.map(()=>false);
     if(S.phase==="overseas")ensureOverseasState();
-    else if(S.owner.every(owner=>owner===S.player)&&(!S.over||S.over.title==="統一")){S.over=null;startOverseasPhase();}
+    else if(S.owner.every(owner=>isPlayerFriendlyOwner(owner))&&(!S.over||S.over.title==="統一")){S.over=null;startOverseasPhase();}
     $("btn-resume").style.display="";
   }else{
     if(saved&&saved.over){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
