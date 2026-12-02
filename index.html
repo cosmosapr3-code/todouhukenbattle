@@ -271,6 +271,22 @@ svg#map{max-height:100%;overflow:visible}
 .tool .em{font-size:22px;line-height:1.2}
 .tool.sim-tool{color:#8a6334;background:#f4ead5;border:1px solid #dfceb0}
 
+/* Always-on world AI */
+.difficulty-select{width:100%;border:1px solid var(--line);border-radius:7px;background:#fffdf7;padding:8px 10px;color:var(--ink);font:inherit;font-size:12px}
+.difficulty-field{max-width:420px}
+.world-clock-btn{border-color:#b8a37f;background:#f8f0df}
+.world-clock-btn.running{background:#e8f1e5;border-color:#9bb08f;color:#476341}
+.world-clock-btn.paused{background:#f8e9df;border-color:#d2a58b;color:#965536}
+.world-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.world-status-stat{border:1px solid #e2d5bd;background:#faf5e9;border-radius:8px;padding:9px}
+.world-status-stat b{display:block;font:700 19px system-ui,sans-serif;color:#5b4830;margin-top:4px}
+.world-status-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.world-status-card{border:1px solid #e2d5bd;border-radius:9px;background:#fffaf0;padding:10px;min-height:120px}
+.world-status-card h3{font-size:12px;margin:0 0 8px;color:#765c39}
+.world-agent-row{display:grid;grid-template-columns:1.1fr .8fr 1fr .8fr;gap:6px;padding:6px 3px;border-bottom:1px solid #eee4d2;font-size:10.5px;align-items:center}
+.world-event{padding:6px 2px;border-bottom:1px dotted #dccdb0;font-size:10.5px;line-height:1.65}
+@media(max-width:760px){.world-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.world-status-columns{grid-template-columns:1fr}.counters .world-clock-btn{display:none}}
+
 /* AIシミュレーター */
 .sim-sheet{width:min(1220px,96vw);max-width:96vw;height:min(850px,90vh)}
 .sim-subtitle{font-size:11px;max-width:55%;line-height:1.5}
@@ -340,7 +356,7 @@ svg#map{max-height:100%;overflow:visible}
       <span class="chip" id="ap-chip">行動力 <b id="c-ap">3</b>/3</span>
       <button class="btn header-action" onclick="openNews()">▤ イベント</button>
       <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
-      <button class="btn header-action sim-nav" onclick="openSimulator()">✧ AIシミュレーター</button>
+      <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
       <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
       <button class="btn primary end-nav" id="btn-end" onclick="endTurn()">ターン終了</button>
     </div>
@@ -352,7 +368,7 @@ svg#map{max-height:100%;overflow:visible}
       <div class="p-body" id="timeline"></div>
       <div class="inputbar">
         <button class="mic" title="音声入力" onclick="voiceInput()">🎙</button>
-        <input id="action-input" type="text" placeholder="このターンの行動を追加…" onkeydown="if(event.key==='Enter')addAction()">
+        <input id="action-input" type="text" placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）" onkeydown="if(event.key==='Enter')addAction()">
         <button class="send" title="行動を追加" onclick="addAction()">＋</button>
       </div>
     </section>
@@ -386,7 +402,7 @@ svg#map{max-height:100%;overflow:visible}
     <button class="tool" onclick="openRanking()"><span class="em">♜</span>戦績</button>
     <button class="tool" onclick="openLog()"><span class="em">▤</span>記録</button>
     <button class="tool" onclick="openStats()"><span class="em">◉</span>情勢</button>
-    <button class="tool sim-tool" onclick="openSimulator()"><span class="em">✧</span>AIシミュ</button>
+    <button class="tool sim-tool" onclick="openWorldStatus()"><span class="em">✧</span>AIワールド</button>
     <button class="tool" onclick="openSettings()"><span class="em">＋</span>設定</button>
   </div>
 </div>
@@ -401,7 +417,7 @@ svg#map{max-height:100%;overflow:visible}
       <p class="lead">日本の47都道府県が、最後の1県になるまで生き残りをかけて戦う<b>大戦略シミュレーション</b>です。<br>
       AIによる自由な外交・戦略：決まったコマンドではなく、<b>自由な文章</b>で指示や外交メッセージを送れます。各都道府県の地理・歴史・性格を踏まえて反応し、戦況が書き換わります。<br>
       連動するシステム：あなたの決断ひとつで、物語・地図の勢力図・経済・新聞・各県との関係性が<b>リアルタイムに連動</b>します。</p>
-      <div class="field"><label>あなたが率いる都道府県を選択</label></div>
+      <div class="field difficulty-field"><label for="game-difficulty">シミュレーション難易度</label><select id="game-difficulty" class="difficulty-select"><option value="easy">イージー — AIは穏やか</option><option value="normal" selected>ノーマル — 標準</option><option value="hard">ハード — AIが積極的に連携</option><option value="veryhard">ベリーハード — AIの判断・反応が強化</option><option value="nightmare">ナイトメア — 全勢力が強力に行動</option></select></div><div class="field"><label>あなたが率いる都道府県を選択</label></div>
       <div class="startgrid" id="startgrid"></div>
     </div>
     <div class="sh-foot">
@@ -479,6 +495,11 @@ svg#map{max-height:100%;overflow:visible}
   </div>
 </div>
 
+<div class="modal" id="m-world-status"><div class="sheet" style="max-width:min(900px,95vw)">
+<div class="sh-head"><h2>AIワールド — 常時シミュレーション</h2><button class="x" onclick="closeModal('m-world-status')">✕</button></div>
+<div class="sh-body" id="world-status-body"></div>
+<div class="sh-foot"><button class="btn" onclick="toggleWorldClock()">世界時間の一時停止 / 再開</button><button class="btn primary" onclick="closeModal('m-world-status')">閉じる</button></div>
+</div></div>
 <div class="modal" id="m-result"><div class="sheet" style="max-width:min(560px,94vw)">
   <div class="sh-head"><h2>最終結果</h2></div>
   <div class="sh-body" id="result-body"></div>
@@ -689,33 +710,56 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const col=[...Array(47).keys()];
 
-function newGame(playerId){
-  const p=PREFS[playerId];
-  S={
-    turn:1, day:0, player:playerId,
-    ap:3, funds:Math.round(p.eco*1.4), troops:Math.round(p.mil*1.8), morale:62,
-    owner:col.slice(),            // 各地域を支配している県
-    mil:PREFS.map(x=>x.mil), eco:PREFS.map(x=>x.eco),
-    rel:PREFS.map(x=>ri(-14,16)),
-    ally:PREFS.map(()=>false),
-    actions:[], scenes:[], news:[], log:[], chat:{},
-    seen:false, over:null, apUsed:0
-  };
-  S.rel[playerId]=100; S.ally[playerId]=true;
-  // 開始時の小競り合い（世界に動きがある状態から始める）
-  for(let i=0;i<6;i++){
-    const a=ri(0,46), b=pick(NB[a]);
-    if(!b&&b!==0) continue;
-    if(a===playerId||b===playerId) continue;
-    S.owner[b]=S.owner[a];
-  }
-  SEL=playerId;
-  S.scenes=[{t:"開戦の朝",e:"🌅",art:"misc",
-    cap:`${p.name}が動き出した。47県が最後の1県を決める戦に踏み出す。`}];
-  pushNews(buildOpeningNews(p));
-  S.log.push({day:0,turn:1,txt:`<b>${p.name}</b>が挙兵。47県による生存戦略が始まった。`});
-  save();
+const WORLD_DIFFICULTIES={
+ easy:{label:"イージー",playerIncome:1.35,playerPower:1.25,aiAggression:.56,aiEconomy:.72,aiMilitary:.78,aiDefense:.88,treatyBonus:.22,attackLimit:2,decisionNoise:1.35},
+ normal:{label:"ノーマル",playerIncome:1,playerPower:1,aiAggression:1,aiEconomy:1,aiMilitary:1,aiDefense:1,treatyBonus:0,attackLimit:4,decisionNoise:1},
+ hard:{label:"ハード",playerIncome:.94,playerPower:.94,aiAggression:1.12,aiEconomy:1.12,aiMilitary:1.08,aiDefense:1.08,treatyBonus:-.04,attackLimit:5,decisionNoise:.82},
+ veryhard:{label:"ベリーハード",playerIncome:.86,playerPower:.88,aiAggression:1.28,aiEconomy:1.25,aiMilitary:1.18,aiDefense:1.15,treatyBonus:-.09,attackLimit:6,decisionNoise:.62},
+ nightmare:{label:"ナイトメア",playerIncome:.76,playerPower:.82,aiAggression:1.48,aiEconomy:1.42,aiMilitary:1.32,aiDefense:1.25,treatyBonus:-.16,attackLimit:8,decisionNoise:.42}
+};
+const AI_GOALS={
+ aggressive:"地域の主導権を握り、勢力を拡大する",cautious:"国境の安定と住民の安全を最優先する",
+ merchant:"交易・産業・物流を発展させて繁栄する",proud:"文化と自治を守り、対等な外交を貫く",
+ stoic:"インフラと長期的な経済成長を進める",opportunist:"情勢を読み、有利な協力先と機会を探す",
+ loyal:"信頼できる同盟と地域連携を築く",crafty:"外交交渉と情報収集で影響力を高める"
+};
+function difficultyConfig(){return WORLD_DIFFICULTIES[(S&&S.difficulty)||"normal"]||WORLD_DIFFICULTIES.normal;}
+function ensureWorldAIState(){
+ if(!S)return;const n=47;
+ S.difficulty=WORLD_DIFFICULTIES[S.difficulty]?S.difficulty:"normal";
+ S.aiTreasury=Array.isArray(S.aiTreasury)&&S.aiTreasury.length===n?S.aiTreasury:PREFS.map(p=>Math.round(p.eco*2));
+ S.aiTrust=Array.isArray(S.aiTrust)&&S.aiTrust.length===n?S.aiTrust:PREFS.map(()=>55);
+ S.aiMemory=Array.isArray(S.aiMemory)&&S.aiMemory.length===n?S.aiMemory:PREFS.map(()=>[]);
+ S.aiGoals=Array.isArray(S.aiGoals)&&S.aiGoals.length===n?S.aiGoals:PREFS.map(p=>AI_GOALS[p.tr]||"地域の発展");
+ S.aiPolicies=Array.isArray(S.aiPolicies)&&S.aiPolicies.length===n?S.aiPolicies:PREFS.map(()=>"方針を検討中");
+ S.aiRelations=Array.isArray(S.aiRelations)&&S.aiRelations.length===n?S.aiRelations:Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?100:ri(-10,14)));
+ S.aiPacts=Array.isArray(S.aiPacts)&&S.aiPacts.length===n?S.aiPacts:Array.from({length:n},()=>Array(n).fill(false));
+ S.aiLog=Array.isArray(S.aiLog)?S.aiLog:[];
 }
+function newGame(playerId,difficulty="normal"){
+ const p=PREFS[playerId];
+ S={
+  turn:1,day:0,player:playerId,difficulty:WORLD_DIFFICULTIES[difficulty]?difficulty:"normal",
+  ap:3,funds:Math.round(p.eco*1.4),troops:Math.round(p.mil*1.8),morale:62,
+  owner:col.slice(),mil:PREFS.map(x=>x.mil),eco:PREFS.map(x=>x.eco),
+  rel:PREFS.map(x=>ri(-14,16)),ally:PREFS.map(()=>false),
+  actions:[],scenes:[],news:[],log:[],chat:{},seen:false,over:null,apUsed:0,
+  aiTreasury:PREFS.map(x=>Math.round(x.eco*2)),
+  aiTrust:PREFS.map(()=>55+ri(-8,8)),aiMemory:PREFS.map(()=>[]),
+  aiGoals:PREFS.map(p=>AI_GOALS[p.tr]||"地域の発展"),aiPolicies:PREFS.map(()=>"方針を検討中"),
+  aiRelations:Array.from({length:47},(_,i)=>Array.from({length:47},(_,j)=>i===j?100:ri(-10,14))),
+  aiPacts:Array.from({length:47},()=>Array(47).fill(false)),aiLog:[]
+ };
+ S.rel[playerId]=100;S.ally[playerId]=true;
+ for(let i=0;i<6;i++){const a=ri(0,46),b=pick(NB[a]);if(b===undefined||a===playerId||b===playerId)continue;S.owner[b]=S.owner[a];}
+ SEL=playerId;
+ S.scenes=[{t:"新しい世界の始まり",e:"🌅",art:"misc",cap:p.name+"をプレイヤーの拠点として、47都道府県のAI世界が動き始めた。"}];
+ pushNews(buildOpeningNews(p));
+ S.log.push({day:0,turn:1,txt:"<b>"+p.name+"</b>を中心に、47都道府県の自律シミュレーションが始まった。"});
+ S.aiLog.unshift({turn:1,text:"難易度："+difficultyConfig().label+"。47県すべてに独立した目標・記憶・外交関係を設定。"});
+ save();
+}
+
 
 /* ---- セーブ ---- */
 function save(){
@@ -754,7 +798,7 @@ function frontsOf(ownerId){ // 他勢力と接している自領
 function incomeNow(){
   const t=playerTiles();
   const e=t.reduce((a,i)=>a+S.eco[i],0);
-  return Math.round(e*0.42*(0.6+S.morale/160));
+  return Math.round(e*0.42*(0.6+S.morale/160)*difficultyConfig().playerIncome);
 }
 function costWords(){ return `資金${Math.round(incomeNow())}億/日`; }
 
@@ -825,7 +869,7 @@ function playerAtk(){
   const t=playerTiles(); if(!t.length) return 10;
   const mil=t.reduce((a,i)=>a+S.mil[i],0)/t.length;
   const allyPower=S.owner.filter((o,i)=>o===S.player&&S.ally[i]).length;
-  return mil*0.6+S.troops*0.11+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16);
+  return (mil*0.6+S.troops*0.11+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16))*difficultyConfig().playerPower;
 }
 function defOf(t){
   const own=S.owner[t], size=ownedBy(own);
@@ -1559,10 +1603,36 @@ function focusChat(){
   const el=$("chat-input");
   if(el){el.focus();el.scrollIntoView({block:"nearest",behavior:"smooth"});}
 }
-function openSimulator(){
-  simPause();
-  renderSimulator();
-  openModal("m-simulator");
+function openSimulator(){openWorldStatus();}
+function setWorldDifficulty(key){
+ if(!WORLD_DIFFICULTIES[key]||!S)return;S.difficulty=key;save();renderAll();
+ toast("難易度を"+WORLD_DIFFICULTIES[key].label+"に変更しました");renderWorldStatus();
+}
+function openWorldStatus(){ensureWorldAIState();renderWorldStatus();openModal("m-world-status");}
+function renderWorldStatus(){
+ if(!S)return;ensureWorldAIState();
+ const cfg=difficultyConfig(),leaders=blocs().sort((a,b)=>b.power-a.power);
+ const pacts=S.aiPacts.reduce((n,row,i)=>n+row.reduce((m,v,j)=>m+(j>i&&v?1:0),0),0);
+ const avgTrust=Math.round(S.aiTrust.reduce((a,v)=>a+v,0)/47);
+ const recent=(S.aiLog||[]).slice(0,12);
+ const rows=leaders.map(b=>'<div class="world-agent-row"><b>'+PREFS[b.owner].name+'</b><span>'+TR_NAME[PREFS[b.owner].tr]+'</span><span>'+esc(S.aiPolicies[b.owner]||"方針を検討中")+'</span><span>'+b.tiles.length+'県</span></div>').join("");
+ const events=recent.map(x=>'<div class="world-event">第'+x.turn+'ターン　'+esc(x.text)+'</div>').join("")||"<span class='dim'>世界の動きはまだありません。</span>";
+ $("world-status-body").innerHTML=
+  '<div class="world-status-grid"><div class="world-status-stat"><span class="dim">稼働中の勢力</span><b>'+leaders.length+' / 47</b></div>'+
+  '<div class="world-status-stat"><span class="dim">AI間の協定</span><b>'+pacts+'</b></div>'+
+  '<div class="world-status-stat"><span class="dim">AI平均信頼度</span><b>'+avgTrust+'</b></div>'+
+  '<div class="world-status-stat"><span class="dim">AI世界のターン</span><b>'+S.turn+'</b></div></div>'+
+  '<div class="field"><label for="world-difficulty">現在の難易度</label><select id="world-difficulty" class="difficulty-select" onchange="setWorldDifficulty(this.value)">'+
+  '<option value="easy" '+(S.difficulty==="easy"?"selected":"")+'>イージー</option>'+
+  '<option value="normal" '+(S.difficulty==="normal"?"selected":"")+'>ノーマル</option>'+
+  '<option value="hard" '+(S.difficulty==="hard"?"selected":"")+'>ハード</option>'+
+  '<option value="veryhard" '+(S.difficulty==="veryhard"?"selected":"")+'>ベリーハード</option>'+
+  '<option value="nightmare" '+(S.difficulty==="nightmare"?"selected":"")+'>ナイトメア</option></select>'+
+  '<div class="hint">'+cfg.label+'：AIの判断・資金成長・外交成立率・軍事行動と、プレイヤー側の資金・戦力補正を調整します。</div></div>'+
+  '<div class="world-status-columns"><section class="world-status-card"><h3>各国AIの現在の方針</h3>'+
+  '<div class="world-agent-row" style="font-weight:700;background:#f6efdf"><span>勢力</span><span>性格</span><span>現在の政策</span><span>県数</span></div>'+rows+
+  '</section><section class="world-status-card"><h3>世界で起きた判断・外交・事件</h3>'+events+'</section></div>'+
+  '<p class="dim" style="font-size:10.5px;line-height:1.7;margin-top:10px">これは本編と別のコピー世界ではありません。表示中の同じ47県・同じ外交関係・同じ経済・同じ歴史を、全AIが毎ターン判断して動かしています。</p>';
 }
 
 function simStart(){
