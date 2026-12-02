@@ -2506,7 +2506,11 @@ async function testWorkersAI(){
     const res=await fetch(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:.1,max_tokens:90,response_format:{type:'json_object'},messages:[{role:'system',content:'JSONだけ返す。形式は {"text":"..."}。'},{role:'user',content:'接続テストです。「接続成功」と短く返してください。'}]})});
     const payload=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error('HTTP '+res.status+' '+(payload?.error?.message||''));
+    if(!res.ok){
+      const message=payload?.error?.message||'';
+      const detail=payload?.error?.detail?' / '+payload.error.detail:'';
+      throw new Error('HTTP '+res.status+' '+message+detail);
+    }
     const raw=payload?.choices?.[0]?.message?.content||'';let value=raw;try{value=JSON.parse(raw).text||raw;}catch(e){}
     if(out)out.textContent='接続成功：'+String(value).slice(0,160);
   }catch(err){if(out)out.textContent='接続失敗：'+String(err.message||err)+'（WorkerのAI Binding「AI」と公開URLを確認）';}
