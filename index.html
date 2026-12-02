@@ -931,6 +931,8 @@ function startOverseasPhase(){
  S.overseas.log.unshift({turn:S.turn,text:"日本国内の統一を達成。海外各国との国際協力を目指す新章が始まった。"});
  S.scenes.unshift({t:"海外編 開幕",e:"🌏",art:"diplo",cap:"47都道府県の統一を達成。ここからは世界各国との対話、交易、文化交流を通じて国際協力の輪を広げていく。"});
  S.sceneIdx=0;S.log.unshift({day:S.day,turn:S.turn,txt:"<b>海外編 開幕。</b>世界各国との国際協力を始めた。"});SEL=null;
+ S.objective="世界18か国のうち12か国との国際協力協定";
+ const first=OVERSEAS_COUNTRY_DATA.find(c=>c.id==="south-korea");if(first)ensureOverseasChat(first.id).push({who:"them",day:S.day,text:"こんにちは。韓国の代表です。"+first.profile+" 今日はどんなお話でしょうか？"});
 }
 function showOverseasIntro(){
  if(!$("m-overseas-intro")||!S||!S.overseasAnnouncementPending)return;
