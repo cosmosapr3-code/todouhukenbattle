@@ -19,7 +19,7 @@
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
-const BUILD_VERSION = "2026-12-02-gemma-fast-reject-busy-2";
+const BUILD_VERSION = "2026-12-02-gemma-queued-retry-3";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 const MAX_BODY_BYTES = 160 * 1024;
@@ -27,7 +27,7 @@ const MAX_MESSAGES = 24;
 const MAX_MESSAGE_CHARS = 50000;
 const MAX_TOTAL_CHARS = 120000;
 const MAX_OUTPUT_TOKENS = 1200;
-const AI_GENERATION_TIMEOUT_MS = 18000;
+const AI_GENERATION_TIMEOUT_MS = 24000;
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const RATE_WINDOW_MS = 60 * 1000;
@@ -68,7 +68,12 @@ function errorResponse(message, status, detail) {
     error.detail = String(detail).slice(0, 1000);
   }
 
-  return jsonResponse({ error: error }, status || 500);
+  const response = jsonResponse({ error: error }, status || 500);
+  const retryAfter = String(detail || "").match(/retry-after:\s*(\d+)/i);
+  if (Number(status) === 429 && retryAfter) {
+    response.headers.set("Retry-After", retryAfter[1]);
+  }
+  return response;
 }
 
 function getErrorMessage(error) {
@@ -331,9 +336,10 @@ async function runAI(messages, maxTokens, temperature, env) {
       }, AI_GENERATION_TIMEOUT_MS);
     });
     const inference = (async function () {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      // rejectIfBusyは容量不足時に即429を返すため使わず、Cloudflare側の容量待ちキューを利用する。
+      for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          return await env.AI.run(MODEL, input, { rejectIfBusy: true });
+          return await env.AI.run(MODEL, input);
         } catch (error) {
           const detail = getErrorMessage(error).toLowerCase();
           const busy =
@@ -342,8 +348,8 @@ async function runAI(messages, maxTokens, temperature, env) {
             detail.includes("temporarily exceeded") ||
             detail.includes("busy") ||
             detail.includes("429");
-          if (attempt === 0 && busy) {
-            await new Promise(resolve => setTimeout(resolve, 450));
+          if (attempt < 2 && busy) {
+            await new Promise(resolve => setTimeout(resolve, 650 * (attempt + 1)));
             continue;
           }
           throw error;
@@ -361,6 +367,8 @@ async function runAI(messages, maxTokens, temperature, env) {
       wrapped.status = 504;
     } else if (
       lower.includes("quota") ||
+      lower.includes("daily free allocation") ||
+      lower.includes("3036") ||
       lower.includes("rate limit") ||
       lower.includes("too many") ||
       lower.includes("exceeded") ||
