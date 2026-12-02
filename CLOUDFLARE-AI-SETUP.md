@@ -18,7 +18,7 @@ Cloudflare Workers AIには無料枠がありますが、無制限ではあり�
 
 ## デプロイ
 Cloudflare Workerとして \`cloudflare-worker.js\` を公開し、\`wrangler.toml\` と同じ設定を適用してください。
-必要な設定は次の2つです。
+必要な必須設定は1つです。
 1. Workers AI binding: 変数名 \`AI\`
 2. Rate Limiting binding: 変数名 \`AI_LIMITER\`、namespace ID \`7261202\`、24 requests / 60 seconds
 
