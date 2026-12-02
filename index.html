@@ -1239,7 +1239,9 @@ function ensureAllianceGroups(){
 function isAllianceMemberPrefecture(id){
  if(!S||!Number.isInteger(id)||id<0||id>=47)return false;
  const leader=S.owner[id];
- return leader!==S.player&&!!S.ally?.[leader];
+ // 自分の勢力が支配している県は、首都・編入県を問わず参加できる。
+ if(leader===S.player)return true;
+ return !!S.ally?.[leader];
 }
 function renderAllianceGroupSummary(){
  const el=$("alliance-group-summary");if(!el||!S)return;
@@ -1266,15 +1268,15 @@ function renderAllianceGroupManager(){
   const available=PREFS.filter(p=>isAllianceMemberPrefecture(p.id)||ids.has(p.id));
   const memberHtml=available.map(p=>{
    const leader=S.owner[p.id],allied=isAllianceMemberPrefecture(p.id);
-   const status=allied?(leader===p.id?"同盟国":"同盟国："+PREFS[leader].name+"の支配下"):"現在は同盟外";
+   const status=leader===S.player?(p.id===S.player?"自分の本拠地":"自領"):(allied?(leader===p.id?"同盟国":"同盟国："+PREFS[leader].name+"の支配下"):"現在は同盟外");
    return '<label class="ag-member"><input type="checkbox" '+(ids.has(p.id)?"checked":"")+
     ' onchange="toggleAllianceGroupMember(\''+esc(current.id)+'\','+p.id+',this.checked)"><span>'+esc(p.name)+
     '<small>'+esc(status)+'</small></span></label>';
   }).join("");
   editor='<div class="ag-rename-row"><input id="alliance-group-rename" maxlength="24" value="'+esc(current.name)+'" aria-label="グループ名">'+
    '<button class="btn sm" onclick="renameAllianceGroup()">名前を変更</button></div>'+
-   '<div class="ag-section-title">参加させる同盟国・都道府県</div>'+
-   '<p class="hint">チェックを入れると追加、外すと解除されます。現在同盟している国の県が選択できます。</p>'+
+   '<div class="ag-section-title">参加させる自領・同盟国の都道府県</div>'+
+   '<p class="hint">自分の領土にある県と、同盟国の県を選べます。チェックで参加・解除を切り替えられます。</p>'+
    (memberHtml?'<div class="ag-members">'+memberHtml+'</div>':'<div class="ag-empty">現在、追加できる同盟国の県がありません。先に各県と同盟を結んでください。</div>')+
    '<div class="ag-group-actions"><span class="dim" style="font-size:10px">'+current.members.length+'県を登録中</span>'+
    '<button class="btn sm" style="color:#9b4b37" onclick="deleteAllianceGroup(\''+esc(current.id)+'\')">このグループを削除</button></div>'+
@@ -2301,33 +2303,99 @@ function chatWorldSnapshot(id){
   const receivedSupport=supportArrivalRecord(id);
   return {turn:S.turn,date:dateStr(S.day),player:{name:playerLabel(),status:playerStatusLabel(),controlledPrefectures:playerTilesNow,funds:S.funds,troops:Math.round(S.troops),morale:S.morale,objective:S.objective||'47都道府県の統一'},you:{name:p.name,personality:TR_NAME[p.tr],character:TR_DESC[p.tr],regionalProfile:p.f,currentlyRuledBy:PREFS[owner].name,isIndependent:owner===id,territories:tiles,military:S.mil[id],currentGarrison:Math.round(Number(S.mil?.[id])||0),receivedSupport:receivedSupport,economy:S.eco[id],neighbors:near},latestWorldEvents:recent};
 }
+const AI_CONNECTION_STORAGE_KEY="pref_royale_ai_connection";
+function normalizedAIEndpoint(url){
+ return String(url||"").replace(/\/chat\/completions(?:\?.*)?$/,"").replace(/\/+$/,"");
+}
+function aiConnectionClock(value){
+ const date=new Date(Number(value)||0);
+ if(!Number.isFinite(date.getTime()))return "時刻不明";
+ return String(date.getHours()).padStart(2,"0")+":"+String(date.getMinutes()).padStart(2,"0");
+}
+function recordAIConnectionStatus(ok,url,detail){
+ const endpoint=normalizedAIEndpoint(url);
+ if(!endpoint)return;
+ let previous={};
+ try{previous=JSON.parse(localStorage.getItem(AI_CONNECTION_STORAGE_KEY)||"{}")||{};}catch(e){}
+ const same=previous.endpoint===endpoint;
+ const now=Date.now();
+ const record={
+  endpoint,state:ok?"ok":"warning",checkedAt:now,
+  lastSuccessAt:ok?now:(same?previous.lastSuccessAt||null:null),
+  detail:ok?"":String(detail||"一時的な通信エラー").slice(0,260)
+ };
+ try{localStorage.setItem(AI_CONNECTION_STORAGE_KEY,JSON.stringify(record));}catch(e){}
+ const out=$("ai-test-result");
+ const currentEndpoint=normalizedAIEndpoint($("s-endpoint")?.value||aiCfg().endpoint);
+ if(out&&currentEndpoint===endpoint){
+  out.textContent=ok
+   ?"接続OK（最終成功 "+aiConnectionClock(now)+"）。この確認結果は保存されています。"
+   :"一時的な応答エラー。接続設定は切断せず再試行します。"+
+    (record.lastSuccessAt?" 直近の成功："+aiConnectionClock(record.lastSuccessAt)+"。":" ")+
+    "詳細："+record.detail;
+ }
+}
+function restoreAIConnectionStatus(endpoint){
+ const out=$("ai-test-result");if(!out)return;
+ let record={};
+ try{record=JSON.parse(localStorage.getItem(AI_CONNECTION_STORAGE_KEY)||"{}")||{};}catch(e){}
+ if(!record.endpoint||record.endpoint!==normalizedAIEndpoint(endpoint)){
+  out.textContent="WorkerのAI実行まで確認できます。接続テスト結果はこのブラウザに保存されます。";
+  return;
+ }
+ out.textContent=record.state==="ok"
+  ?"接続OK（最終成功 "+aiConnectionClock(record.lastSuccessAt||record.checkedAt)+"）。この確認結果は保存されています。"
+  :"一時的な応答エラー（"+aiConnectionClock(record.checkedAt)+"）。接続設定は保持されています。"+
+   (record.lastSuccessAt?" 直近の成功："+aiConnectionClock(record.lastSuccessAt)+"。":" ")+
+   "詳細："+String(record.detail||"応答を取得できませんでした。");
+}
 function fetchAIWithTimeout(url,options,timeoutMs){
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  // Worker側の生成上限より少し長く待ち、ブラウザが先に通信を切らないようにする。
+  const effectiveTimeout=Math.max(27000,Number(timeoutMs)||0);
+  const timer=setTimeout(()=>controller.abort(),effectiveTimeout);
   return fetch(url,{...options,signal:controller.signal}).finally(()=>clearTimeout(timer));
 }
 function waitForAI(milliseconds){return new Promise(resolve=>setTimeout(resolve,milliseconds));}
 async function fetchAIWithRetry(url,options,timeoutMs){
-  let lastError=null;
-  for(let attempt=0;attempt<2;attempt++){
+  let lastError=null,lastResponse=null;
+  const endpoint=normalizedAIEndpoint(url);
+  for(let attempt=0;attempt<3;attempt++){
     try{
       const response=await fetchAIWithTimeout(url,options,timeoutMs);
-      if(attempt===0&&[429,502,503].includes(response.status)){
-        await waitForAI(450);
-        continue;
+      if(response.ok){
+        recordAIConnectionStatus(true,url,"");
+        return response;
       }
-      return response;
+      lastResponse=response;
+      const retryable=[408,425,429,500,502,503,504].includes(response.status);
+      if(!retryable||attempt===2){
+        recordAIConnectionStatus(false,url,"HTTP "+response.status);
+        return response;
+      }
+      const retryAfter=Number(response.headers.get("Retry-After")||0);
+      // 長い利用制限を無意味に連打しない。短い容量混雑は間隔を空けて再試行する。
+      if(response.status===429&&retryAfter>8){
+        recordAIConnectionStatus(false,url,"HTTP 429（Retry-After "+retryAfter+"秒）");
+        return response;
+      }
+      try{await response.body?.cancel();}catch(e){}
+      await waitForAI(Math.max(retryAfter>0?retryAfter*1000:0,[650,1350][attempt]||1600));
     }catch(error){
       lastError=error;
-      if(attempt===0&&error?.name!=="AbortError"){
-        await waitForAI(450);
-        continue;
+      if(attempt>=1){
+        recordAIConnectionStatus(false,url,String(error?.message||error));
+        throw error;
       }
-      throw error;
+      await waitForAI(700);
     }
   }
-  if(lastError)throw lastError;
-  throw new Error("AI接続を再試行しましたが応答を取得できませんでした。");
+  if(lastResponse){
+    recordAIConnectionStatus(false,url,"HTTP "+lastResponse.status);
+    return lastResponse;
+  }
+  recordAIConnectionStatus(false,url,String(lastError?.message||lastError||"接続できませんでした"));
+  throw lastError||new Error("AI接続を再試行しましたが応答を取得できませんでした。");
 }
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id),p=PREFS[id];
@@ -3056,6 +3124,7 @@ function openSettings(){
     <div class="field"><button class="btn" type="button" onclick="testWorkersAI()">AI接続テスト</button><div id="ai-test-result" class="hint" style="font-size:11px;line-height:1.7">WorkerのAI実行まで確認できます。</div></div>
     <div class="hint" style="font-size:11px;line-height:1.9">Cloudflare Workers AIには1日ごとの無料利用枠があります。上限に達した場合は内蔵AIへ切り替わります。無料枠は無制限ではありません。</div>`;
   openModal("m-settings");
+  restoreAIConnectionStatus(c.endpoint);
 }
 async function testWorkersAI(){
   const endpoint=$('s-endpoint')?.value.trim().replace(/\/+$/,'');
@@ -3072,13 +3141,13 @@ async function testWorkersAI(){
       throw new Error('HTTP '+res.status+' '+message+detail);
     }
     const raw=payload?.choices?.[0]?.message?.content||'';let value=raw;try{value=JSON.parse(raw).text||raw;}catch(e){}
-    if(out)out.textContent='接続成功：'+String(value).slice(0,160);
+    recordAIConnectionStatus(true,endpoint+'/chat/completions',"");
+    if(out)out.textContent='接続成功：'+String(value).slice(0,160)+'（結果は保存されています）';
   }catch(err){
     const message=String(err&&err.message||err||"unknown error");
+    recordAIConnectionStatus(false,endpoint+'/chat/completions',message);
     if(out){
-      out.textContent=message.includes("AbortError")||message.includes("aborted")
-        ?"接続テストが時間切れになりました。Workerからの応答が20秒以内に届いていません。WorkerのDeploy状況とAI実行ログを確認してください。"
-        :"接続失敗："+message;
+      out.textContent="一時的な接続エラー："+message+"。接続設定は保持され、次回の通信で再試行します。";
     }
   }
 }
