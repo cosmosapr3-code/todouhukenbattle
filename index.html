@@ -362,6 +362,27 @@ svg#map{max-height:100%;overflow:visible}
 
 .player-setup-input{width:100%;border:1px solid var(--line);background:#fffdf7;border-radius:7px;padding:9px 10px;font:inherit;font-size:12px;color:var(--ink)}
 .player-setup-input:focus{outline:2px solid #e6d6b4;border-color:var(--line2)}
+
+/* 重要イベント演出 */
+#world-event-fx{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:18px;pointer-events:none;opacity:0;transition:opacity .22s ease}
+#world-event-fx.show{opacity:1}
+.world-fx-card{position:relative;overflow:hidden;width:min(540px,94vw);padding:24px 26px 22px;border:1px solid rgba(237,206,139,.75);border-radius:17px;background:linear-gradient(135deg,rgba(18,25,38,.97),rgba(40,34,29,.97));color:#fff8e8;text-align:center;box-shadow:0 24px 90px rgba(0,0,0,.48);transform:translateY(26px) scale(.9);opacity:0}
+#world-event-fx.show .world-fx-card{animation:worldFxEnter .5s cubic-bezier(.2,.8,.2,1) forwards}
+.world-fx-card:before{content:"";position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent,rgba(255,228,166,.15),transparent 25%);animation:worldFxSweep 3.2s linear infinite}
+.world-fx-card>*{position:relative}
+.world-fx-eyebrow{font-size:10px;letter-spacing:.32em;color:#e9ca8b;margin-bottom:8px}
+.world-fx-icon{font-size:56px;line-height:1.2;margin:2px 0 8px;filter:drop-shadow(0 0 16px rgba(255,220,150,.35));animation:worldFxIcon .75s cubic-bezier(.2,.8,.2,1)}
+.world-fx-title{font-family:serif;font-weight:800;font-size:clamp(22px,5vw,34px);letter-spacing:.08em;margin:0 0 10px}
+.world-fx-detail{font-size:13px;line-height:1.8;color:#f0e4cf;margin:0 auto;max-width:460px}
+.world-fx-alliance{border-color:#d7b56b;background:linear-gradient(135deg,rgba(30,36,48,.98),rgba(76,57,27,.98))}
+.world-fx-war{border-color:#d77a69;background:linear-gradient(135deg,rgba(35,20,25,.98),rgba(79,30,26,.98))}
+.world-fx-defense{border-color:#8fb4d8;background:linear-gradient(135deg,rgba(18,31,46,.98),rgba(29,53,74,.98))}
+.tile.world-event-pulse .land{stroke:#fff2b5!important;stroke-width:2.5!important;filter:brightness(1.32) drop-shadow(0 0 5px rgba(255,230,150,.95));animation:mapEventPulse .75s ease-in-out 3}
+@keyframes worldFxEnter{to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes worldFxSweep{to{transform:rotate(360deg)}}
+@keyframes worldFxIcon{0%{transform:scale(.5) rotate(-15deg);opacity:0}70%{transform:scale(1.18) rotate(5deg)}100%{transform:scale(1);opacity:1}}
+@keyframes mapEventPulse{0%,100%{opacity:1}50%{opacity:.58}}
+@media(max-width:600px){.world-fx-card{padding:20px 17px}.world-fx-icon{font-size:48px}.world-fx-detail{font-size:12px}}
 </style>
 </head>
 <body>
@@ -454,7 +475,7 @@ svg#map{max-height:100%;overflow:visible}
     </div>
     <div class="sh-foot">
       <button class="btn" onclick="resumeGame()" id="btn-resume" style="display:none">続きから</button>
-      <button class="btn" onclick="startRandom()">開始地点をおまかせ</button><button class="btn primary" onclick="startConfiguredGame()">この条件で開始</button>
+      <button class="btn" onclick="startRandom()">開始地点をおまかせ</button><button class="btn primary" onclick="startConfiguredGame()">この世界に入る</button>
     </div>
   </div>
 </div>
@@ -960,12 +981,12 @@ function resolveAction(text){
         S.owner[tgt]=S.player; S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
         S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
         msg=`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
-        ev.push({k:"capture",tile:tgt,from:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
+        ev.push({k:"capture",tile:tgt,from:oldOwner,a:S.player,b:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
           e:"⚔",art:"war",body:`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
       }else{
         S.troops-=lossOf(S.troops*0.5); S.morale=clamp(S.morale-5,0,100);
         msg=`${byId(tgt).name}の防備は固い。攻撃は跳ね返された。`;
-        ev.push({k:"fail",cap:`${byId(tgt).name}攻略に失敗`,e:"🛡",art:"war",
+        ev.push({k:"fail",tile:tgt,a:S.player,b:oldOwner,cap:`${byId(tgt).name}攻略に失敗`,e:"🛡",art:"war",
           body:`${P.name}軍は${byId(tgt).name}の前線で足を止めた。損害は小さくない。`});
       }
     }
@@ -982,7 +1003,7 @@ function resolveAction(text){
         if(Math.random()<chance){
           S.ally[leader]=true;
           msg=PREFS[leader].name+"が同盟を受諾しました。";
-          ev.push({k:"ally",cap:P.name+"―"+PREFS[leader].name+" 盟約成立",e:"🤝",art:"diplo",
+          ev.push({k:"ally",a:S.player,b:leader,cap:P.name+"―"+PREFS[leader].name+" 盟約成立",e:"🤝",art:"diplo",
             body:"両県は協力を約束し、互いの領域を尊重することに合意した。"});
         }else{
           msg=PREFS[leader].name+"は提案を保留しました。条件を変えて再交渉できます。";
@@ -1098,7 +1119,7 @@ async function endTurn(autoTick=false){
   const ai=await aiPhase(ev);
   S.turn++;S.day+=3;S.ap=3;S.defBoost=0;
   pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();
-  renderAll();save();
+  renderAll();save();showWorldEventEffects(ev);
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
  finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
@@ -1199,7 +1220,7 @@ function localAutonomousPhase(ev,skipIds){
     S.aiPacts[id][other]=true;S.aiPacts[other][id]=true;setAIPairRelation(id,other,rel+ri(9,15));
     const line=logAIDiplomacy(id,other,"対等な相互協力協定を結び、地域の安定を守りたい。","treaty");
     rememberAIDecision(id,PREFS[other].name+"と協力協定を締結。");rememberAIDecision(other,p.name+"との協定を受諾し、相互協力関係を開始。");
-    if(Math.random()<.82)ev.push({k:"ai",cap:p.name+"と"+PREFS[other].name+"が協力協定を締結。",e:"🤝",art:"diplo",body:line});
+    ev.push({k:"treaty",a:id,b:other,cap:p.name+"と"+PREFS[other].name+"が協力協定を締結。",e:"🤝",art:"diplo",body:line});
    }else if(!already){setAIPairRelation(id,other,rel-ri(1,3));rememberAIDecision(id,PREFS[other].name+"は協定条件の再検討を希望。");}
   }else if(action==="culture"&&target){
    const other=target.owner;setAIPairRelation(id,other,aiPairRelation(id,other)+ri(3,6));
@@ -1288,6 +1309,7 @@ async function externalWorldAIDecisions(ev){
     if(!S.aiPacts[id][other]&&Math.random()<accept){
      S.aiPacts[id][other]=S.aiPacts[other][id]=true;setAIPairRelation(id,other,current+10);
      logAIDiplomacy(id,other,quote,"treaty");
+     ev.push({k:"treaty",a:id,b:other,cap:PREFS[id].name+"と"+PREFS[other].name+"が協力協定を締結。",e:"🤝",art:"diplo",body:quote});
     }else if(!S.aiPacts[id][other])setAIPairRelation(id,other,current-2);
    }
   }else if(d.action==="policy"){
@@ -1334,10 +1356,10 @@ async function aiPhase(ev){
   if(atk>def){
    const prev=S.owner[tgt];S.owner[tgt]=b.owner;S.mil[tgt]=Math.round(S.mil[tgt]*.9);
    if(prev===S.player){out.lost=true;S.morale=clamp(S.morale-7,0,100);S.troops=Math.max(0,S.troops-4);}
-   ev.push({k:"ai",cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
+   ev.push({k:"ai",tile:tgt,a:b.owner,b:prev,attacker:b.owner,defender:prev,cap:byId(b.owner).name+"が"+byId(tgt).name+"を制圧",e:"⚔",art:"war",body:byId(b.owner).name+"の勢力が"+byId(tgt).name+"を制圧。"});
   }else{
    out.attacks.push({win:false,by:b.owner,tile:tgt,prev:S.owner[tgt]});
-   ev.push({k:"ai",cap:byId(b.owner).name+"、"+byId(tgt).name+"で攻勢失敗",e:"🛡",art:"war",body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
+   ev.push({k:"ai",tile:tgt,a:b.owner,b:S.owner[tgt],attacker:b.owner,defender:S.owner[tgt],cap:byId(b.owner).name+"、"+byId(tgt).name+"で攻勢失敗",e:"🛡",art:"war",body:byId(b.owner).name+"の攻勢は"+byId(tgt).name+"の防衛線で止まった。"});
   }
  });
  return out;
@@ -1404,6 +1426,33 @@ function buildOpeningNews(p){
 function pushNews(n){ S.news.unshift(n); if(S.news.length>12)S.news.pop(); }
 
 /* ---- タイムラインの場面 ---- */
+let WORLD_FX_QUEUE=[],WORLD_FX_BUSY=false;
+function showWorldEventEffects(events){
+  const important=(events||[]).map(e=>{
+    const line=String(e.cap||'');
+    if(e.k==='ally'||e.k==='treaty'||/同盟成立|盟約成立|協力協定を締結|同盟を締結/.test(line))return {...e,fxType:'alliance',fxTitle:'同盟・協力協定 成立',fxIcon:'🤝'};
+    if(e.k==='capture'||/制圧|侵攻|攻勢|陥落/.test(line)){
+      if(/失敗|防衛線で止|攻勢失敗/.test(line))return {...e,fxType:'defense',fxTitle:'侵攻を撃退',fxIcon:'🛡'};
+      return {...e,fxType:'war',fxTitle:'領土への侵攻・制圧',fxIcon:'⚔️'};
+    }
+    if(e.k==='fail'||/攻略に失敗|攻勢失敗/.test(line))return {...e,fxType:'defense',fxTitle:'侵攻を撃退',fxIcon:'🛡'};
+    return null;
+  }).filter(Boolean).slice(0,3);
+  if(!important.length)return;WORLD_FX_QUEUE.push(...important);if(!WORLD_FX_BUSY)playNextWorldEventFx();
+}
+function playNextWorldEventFx(){
+  const ev=WORLD_FX_QUEUE.shift();if(!ev){WORLD_FX_BUSY=false;return;}WORLD_FX_BUSY=true;
+  let root=document.getElementById('world-event-fx');
+  if(!root){root=document.createElement('div');root.id='world-event-fx';root.innerHTML='<div class="world-fx-card"><div class="world-fx-eyebrow">WORLD EVENT</div><div class="world-fx-icon"></div><h2 class="world-fx-title"></h2><p class="world-fx-detail"></p></div>';document.body.appendChild(root);}
+  const card=root.querySelector('.world-fx-card');card.className='world-fx-card world-fx-'+ev.fxType;
+  root.querySelector('.world-fx-icon').textContent=ev.fxIcon;root.querySelector('.world-fx-title').textContent=ev.fxTitle;root.querySelector('.world-fx-detail').textContent=ev.cap||ev.body||'世界の情勢が動いた。';
+  root.classList.remove('show');void root.offsetWidth;root.classList.add('show');
+  document.querySelectorAll('.tile.world-event-pulse').forEach(el=>el.classList.remove('world-event-pulse'));
+  const affected=new Set();if(Number.isInteger(ev.tile))affected.add(ev.tile);
+  [ev.a,ev.b,ev.attacker,ev.defender].filter(Number.isInteger).forEach(owner=>S.owner.forEach((o,i)=>{if(o===owner)affected.add(i);}));
+  affected.forEach(id=>document.querySelector('.tile[data-i="'+id+'"]')?.classList.add('world-event-pulse'));
+  setTimeout(()=>{root.classList.remove('show');document.querySelectorAll('.tile.world-event-pulse').forEach(el=>el.classList.remove('world-event-pulse'));setTimeout(playNextWorldEventFx,240);},3000);
+}
 function buildScenes(ev,ai){
   const scenes=ev.filter(e=>e.cap).slice(0,3).map(e=>({t:e.cap.slice(0,18),e:e.e||"📜",art:e.art||"misc",cap:e.body||e.cap}));
   if(!scenes.length){
@@ -1432,6 +1481,7 @@ function sendChat(){
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
     c.push({who:"them",text:r.text,day:S.day});
+    if(r.fallback)toast("外部AIに接続できず、内蔵AIで代答しました。設定の「AI接続テスト」で原因を確認できます。");
     renderChat(); save();
   }).catch(err=>{
     console.warn("chat reply fallback",err);
@@ -1560,40 +1610,41 @@ function exactEchoRequest(text){
   if(conditional)return conditional[1].trim();
   return "";
 }
+function chatWorldSnapshot(id){
+  const p=PREFS[id],owner=S.owner[id],tiles=S.owner.map((o,i)=>o===id?PREFS[i].name:null).filter(Boolean);
+  const near=neighboringAIBlocs(id).map(n=>({name:PREFS[n.owner].name,border:n.border,allied:!!S.aiPacts?.[id]?.[n.owner]}));
+  const playerTilesNow=playerTiles().map(i=>PREFS[i].name);
+  const recent=(S.scenes||[]).slice(0,2).map(x=>({title:x.t,detail:x.cap}));
+  return {turn:S.turn,date:dateStr(S.day),player:{name:playerLabel(),status:playerStatusLabel(),controlledPrefectures:playerTilesNow,funds:S.funds,troops:Math.round(S.troops),morale:S.morale,objective:S.objective||'47都道府県の統一'},you:{name:p.name,personality:TR_NAME[p.tr],character:TR_DESC[p.tr],regionalProfile:p.f,currentlyRuledBy:PREFS[owner].name,isIndependent:owner===id,territories:tiles,military:S.mil[id],economy:S.eco[id],neighbors:near},latestWorldEvents:recent};
+}
 async function aiReply(id,txt,history=[]){
-  const c=aiCfg();
-  const sys=`あなたは日本の都道府県を擬人化したゲームの会話相手「${PREFS[id].name}」。
-性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）。地域情報: ${PREFS[id].f}。
-口調は自信満々で少し偉そう。上品な尊大さがあり、相手を軽く見下ろすような余裕を出す。ただし罵倒・人格攻撃はしない。
-最重要: 相手の文章の意味と会話の流れを正確に読み、聞かれたことへ最初に直接答える。意味が明確なら確認質問をしない。
-「わかるなら○○と言って」「○○って送って」など指定文字列を出す依頼は、指定された文字列をそのまま返す。説明・前置き・確認を付け足さない。
-挨拶には挨拶、質問には回答、冗談には冗談、命令には実行結果で返す。曖昧でない発言に「前提を確認したい」「具体的にして」などの定型文で逃げない。
-県の歴史や特徴は話題に関係するときだけ使う。「三日待て」などの決まり文句や同じ返答の反復は禁止。
-日本語で短く、基本1文、長くても2文。相手は「${playerLabel()}」。
-JSONのみ: {"text":"返答"}`;
-  const messages=[{role:"system",content:sys}];
-  (history||[]).slice(-7,-1).forEach(m=>{
-    messages.push({role:m.who==="me"?"user":"assistant",content:String(m.text||"").slice(0,320)});
-  });
-  messages.push({role:"user",content:String(txt||"").slice(0,1000)});
-  const res=await fetch(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
-    method:"POST",headers:aiRequestHeaders(c),
-    body:JSON.stringify({model:c.model,temperature:.42,max_tokens:140,
-      messages:messages,response_format:{type:"json_object"}})
-  });
-  if(!res.ok)throw new Error("HTTP "+res.status);
-  const j=await res.json(),raw=j?.choices?.[0]?.message?.content||"";
-  const o=JSON.parse(raw.replace(/```json|```/g,"").trim());
-  if(!o.text)throw new Error("empty reply");
-  return String(o.text).slice(0,240);
+  const c=aiCfg(),snapshot=chatWorldSnapshot(id);
+  const sys=`あなたは都道府県バトルロワイヤルの世界に実在する「${PREFS[id].name}」の代表者です。ゲームの外にいる説明役ではありません。自分の県・領土・隣県・外交・経済・戦況を理解している当事者として会話してください。
+性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）。地域の特色: ${PREFS[id].f}。
+話し方は自信があり、少し偉そうで堂々とした口調。威厳と余裕を出すが、毎回怒ったり相手を罵倒したりしない。
+現在のゲーム状況を最優先で参照する。自分の支配県、プレイヤーの勢力、隣接県、同盟状態、最近の戦況を知らないふりをしない。
+プレイヤーの質問・発言には意味を読み取って直接答える。明確な質問に確認を求めて逃げない。「この世界では」「ゲーム上では」と距離を置いた言い方を多用せず、県の代表として自然に話す。
+「○○と言って」「○○を送って」という依頼は指定文字列を正確に返す。外交の提案には自分の立場から賛否や条件を答える。ただし会話だけで領土や同盟の状態が変わったと嘘をつかない。実際の行動はゲーム内のターン処理に従う。
+情報がスナップショットにない時は事実を作らず、分からないと短く伝える。歴史や名物を無関係に持ち出さない。定型句や同じ返答を繰り返さない。
+日本語で1〜3文。思考過程は出さずJSONだけ返す: {"text":"返答"}`;
+  const messages=[{role:'system',content:sys}];
+  (history||[]).slice(-7,-1).forEach(m=>messages.push({role:m.who==='me'?'user':'assistant',content:String(m.text||'').slice(0,300)}));
+  messages.push({role:'user',content:'【現在のゲーム世界】'+JSON.stringify(snapshot)+'\n【今の発言】'+String(txt||'').slice(0,900)});
+  const res=await fetch(c.endpoint.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:aiRequestHeaders(c),body:JSON.stringify({model:c.model,temperature:.48,max_tokens:180,messages:messages,response_format:{type:'json_object'}})});
+  if(!res.ok){let detail='';try{detail=(await res.json())?.error?.message||'';}catch(e){}throw new Error('HTTP '+res.status+(detail?': '+detail:''));}
+  const j=await res.json(),raw=String(j?.choices?.[0]?.message?.content||'');
+  const cleaned=raw.replace(/```json|```/g,'').trim(),match=cleaned.match(/\{[\s\S]*\}/);
+  const o=JSON.parse(match?match[0]:cleaned);
+  if(!o.text)throw new Error('AIの返答にtextがありません');
+  return String(o.text).slice(0,360);
 }async function respondTo(id,txt,history=[]){
   const echo=exactEchoRequest(txt);
   if(echo)return {text:echo,fx:""};
   if(aiOn()){
-    try{return {text:await aiReply(id,txt,history),fx:""};}
-    catch(err){console.warn("LLM chat failed; use local semantic AI",err);}
+    try{return {text:await aiReply(id,txt,history),fx:"",external:true};}
+    catch(err){console.error("Workers AI chat failed",err);return {...replyTo(id,txt,history),fallback:true,error:String(err.message||err)};}
   }
-  return replyTo(id,txt,history);
+  return {...replyTo(id,txt,history),fallback:true,error:"外部AIが無効です"};
 }
 const ORDER_SEMANTIC_RULES=[
  {intent:"attack",re:/侵攻|攻め込|攻め|攻撃|攻略|制圧|占領|奪取/g},
@@ -2010,8 +2061,23 @@ function openSettings(){
         <option value="veryhard" ${S.difficulty==="veryhard"?"selected":""}>ベリーハード</option>
         <option value="nightmare" ${S.difficulty==="nightmare"?"selected":""}>ナイトメア</option>
       </select></div>
+    <div class="field"><button class="btn" type="button" onclick="testWorkersAI()">AI接続テスト</button><div id="ai-test-result" class="hint" style="font-size:11px;line-height:1.7">WorkerのAI実行まで確認できます。</div></div>
     <div class="hint" style="font-size:11px;line-height:1.9">Cloudflare Workers AIには1日ごとの無料利用枠があります。上限に達した場合は内蔵AIへ切り替わります。無料枠は無制限ではありません。</div>`;
   openModal("m-settings");
+}
+async function testWorkersAI(){
+  const endpoint=$('s-endpoint')?.value.trim().replace(/\/+$/,'');
+  const out=$('ai-test-result');
+  if(!endpoint){if(out)out.textContent='先にWorker URLを入力してください。';return;}
+  if(out)out.textContent='接続中…';
+  try{
+    const res=await fetch(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:.1,max_tokens:90,response_format:{type:'json_object'},messages:[{role:'system',content:'JSONだけ返す。形式は {"text":"..."}。'},{role:'user',content:'接続テストです。「接続成功」と短く返してください。'}]})});
+    const payload=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error('HTTP '+res.status+' '+(payload?.error?.message||''));
+    const raw=payload?.choices?.[0]?.message?.content||'';let value=raw;try{value=JSON.parse(raw).text||raw;}catch(e){}
+    if(out)out.textContent='接続成功：'+String(value).slice(0,160);
+  }catch(err){if(out)out.textContent='接続失敗：'+String(err.message||err)+'（WorkerのAI Binding「AI」と公開URLを確認）';}
 }
 function saveSettings(){
   const enabled=$("s-enabled").checked;
