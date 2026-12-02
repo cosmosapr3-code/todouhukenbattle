@@ -422,6 +422,21 @@ svg#map{max-height:100%;overflow:visible}
 .world-talk-meta b{font-size:10.5px;color:#453a2c}
 .world-talk-text{padding:3px 0 0 8px;font-size:11px;line-height:1.65;color:#403629}
 .world-talk-empty{font-size:10.5px;line-height:1.7;color:#9a8a70;padding:5px 2px}
+.alliance-group-quickbar{display:flex;align-items:center;gap:9px;padding:5px 10px;border-top:1px solid #eadfc9;background:#faf5e9;flex:0 0 auto;min-height:34px}
+.alliance-group-quickbar span{font-size:10.5px;color:#8d7c62;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alliance-group-sheet{width:min(720px,94vw);max-height:88vh}
+.ag-create-row{display:flex;gap:7px;align-items:center;margin-bottom:12px}
+.ag-create-row input,.ag-rename-row input{flex:1;min-width:0;border:1px solid var(--line);background:#fffdf7;border-radius:6px;padding:8px 10px;font:inherit}
+.ag-section-title{font-weight:700;color:#715637;font-size:12px;margin:12px 0 6px}
+.ag-group-select{width:100%;border:1px solid var(--line);border-radius:6px;background:#fffdf7;padding:8px;font:inherit}
+.ag-rename-row{display:flex;gap:7px;align-items:center;margin:9px 0}
+.ag-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ag-member{display:flex;align-items:center;gap:7px;padding:7px 8px;border:1px solid #e5d8bf;border-radius:7px;background:#fffaf0;font-size:11.5px;min-width:0}
+.ag-member small{display:block;font-size:9.5px;color:#99886c}
+.ag-member input{accent-color:#8a6a45}
+.ag-group-actions{display:flex;gap:7px;justify-content:space-between;align-items:center;margin-top:12px}
+.ag-empty{font-size:11.5px;line-height:1.8;color:#8d7c62;padding:10px;border:1px dashed #dccdb0;border-radius:7px;background:#fbf7ee}
+@media(max-width:560px){.ag-members{grid-template-columns:1fr}.ag-create-row,.ag-rename-row{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -445,6 +460,10 @@ svg#map{max-height:100%;overflow:visible}
     <section class="panel">
       <div class="p-head"><span class="ico">📖</span>タイムライン<span class="grow"></span><span class="dim" id="scene-idx">1/1</span></div>
       <div class="p-body" id="timeline"></div>
+      <div class="alliance-group-quickbar">
+        <button class="btn sm" type="button" onclick="openAllianceGroups()">🤝 同盟グループ管理</button>
+        <span id="alliance-group-summary">グループ未作成</span>
+      </div>
       <div class="inputbar">
         <button class="mic" title="音声入力" onclick="voiceInput()">🎙</button>
         <input id="action-input" type="text" placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）" onkeydown="if(event.key==='Enter')addAction()">
@@ -610,6 +629,12 @@ svg#map{max-height:100%;overflow:visible}
   <div class="sh-head"><h2>チャットする都道府県を選択</h2><button class="x" onclick="closeModal('m-chat-picker')">✕</button></div>
   <div class="sh-body"><p class="lead">47都道府県のどこからでも個別チャットを開始できます。支配状況に関係なく、選んだ県本人と会話します。</p><div id="chat-picker-grid" class="chat-picker-grid"></div></div>
   <div class="sh-foot"><button class="btn" onclick="closeModal('m-chat-picker')">閉じる</button></div>
+</div></div>
+
+<div class="modal" id="m-alliance-groups"><div class="sheet alliance-group-sheet">
+  <div class="sh-head"><h2>🤝 同盟グループ管理</h2><button class="x" onclick="closeModal('m-alliance-groups')">✕</button></div>
+  <div class="sh-body" id="alliance-group-body"></div>
+  <div class="sh-foot"><button class="btn primary" onclick="closeModal('m-alliance-groups')">完了</button></div>
 </div></div>
 
 <div class="modal" id="m-result"><div class="sheet" style="max-width:min(560px,94vw)">
@@ -814,6 +839,7 @@ const V={
 /* ============ 状態 ============ */
 const SAVE_KEY="pref_royale_v1";
 let S=null, SEL=null, TT=null;
+let ALLIANCE_GROUP_EDIT_ID="";
 let SIM=null, SIM_TIMER=null;
 
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -868,7 +894,7 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
   difficulty:WORLD_DIFFICULTIES[difficulty]?difficulty:"normal",
   ap:3,funds:Math.round(pref.eco*1.6),troops:Math.round(pref.mil*2.8),morale:76,
   owner:col.slice(),mil:PREFS.map(x=>x.mil),eco:PREFS.map(x=>x.eco),
-  rel:PREFS.map(()=>0),ally:PREFS.map(()=>false),
+  rel:PREFS.map(()=>0),ally:PREFS.map(()=>false),allianceGroups:[],
   actions:[],scenes:[],news:[],log:[],chat:{},seen:false,over:null,apUsed:0,
   aiTreasury:PREFS.map(x=>Math.round(x.eco*2)),
   aiTrust:PREFS.map(()=>55+ri(-8,8)),aiMemory:PREFS.map(()=>[]),
@@ -1128,10 +1154,176 @@ function resolveAction(text){
   S.log.push({day:S.day,turn:S.turn,txt:`<b>${text.slice(0,40)}</b> — ${msg}`});
   return {msg,ev,main,places};
 }
+/* ================= 同盟グループ管理 ================= */
+function ensureAllianceGroups(){
+ if(!S)return [];
+ if(!Array.isArray(S.allianceGroups))S.allianceGroups=[];
+ S.allianceGroups=S.allianceGroups.filter(g=>g&&typeof g==="object"&&typeof g.name==="string")
+  .map(g=>({id:String(g.id||("ag_"+Math.random().toString(36).slice(2))),name:String(g.name).trim().slice(0,24),
+    members:Array.isArray(g.members)?[...new Set(g.members.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<47))]:[],
+    createdTurn:Number.isFinite(g.createdTurn)?g.createdTurn:S.turn}));
+ return S.allianceGroups;
+}
+function isAllianceMemberPrefecture(id){
+ if(!S||!Number.isInteger(id)||id<0||id>=47)return false;
+ const leader=S.owner[id];
+ return leader!==S.player&&!!S.ally?.[leader];
+}
+function renderAllianceGroupSummary(){
+ const el=$("alliance-group-summary");if(!el||!S)return;
+ const groups=ensureAllianceGroups();
+ const total=groups.reduce((n,g)=>n+g.members.length,0);
+ el.textContent=groups.length?groups.length+"グループ ・ "+total+"県を登録中":"グループ未作成";
+}
+function openAllianceGroups(){
+ ensureAllianceGroups();
+ if(!ALLIANCE_GROUP_EDIT_ID||!S.allianceGroups.some(g=>g.id===ALLIANCE_GROUP_EDIT_ID)){
+  ALLIANCE_GROUP_EDIT_ID=S.allianceGroups[0]?.id||"";
+ }
+ renderAllianceGroupManager();
+ openModal("m-alliance-groups");
+}
+function renderAllianceGroupManager(){
+ const body=$("alliance-group-body");if(!body||!S)return;
+ const groups=ensureAllianceGroups();
+ const current=groups.find(g=>g.id===ALLIANCE_GROUP_EDIT_ID)||null;
+ const options=groups.map(g=>'<option value="'+esc(g.id)+'" '+(current&&g.id===current.id?"selected":"")+'>'+esc(g.name)+'</option>').join("");
+ let editor="";
+ if(current){
+  const ids=new Set(current.members);
+  const available=PREFS.filter(p=>isAllianceMemberPrefecture(p.id)||ids.has(p.id));
+  const memberHtml=available.map(p=>{
+   const leader=S.owner[p.id],allied=isAllianceMemberPrefecture(p.id);
+   const status=allied?(leader===p.id?"同盟国":"同盟国："+PREFS[leader].name+"の支配下"):"現在は同盟外";
+   return '<label class="ag-member"><input type="checkbox" '+(ids.has(p.id)?"checked":"")+
+    ' onchange="toggleAllianceGroupMember(\''+esc(current.id)+'\','+p.id+',this.checked)"><span>'+esc(p.name)+
+    '<small>'+esc(status)+'</small></span></label>';
+  }).join("");
+  editor='<div class="ag-rename-row"><input id="alliance-group-rename" maxlength="24" value="'+esc(current.name)+'" aria-label="グループ名">'+
+   '<button class="btn sm" onclick="renameAllianceGroup()">名前を変更</button></div>'+
+   '<div class="ag-section-title">参加させる同盟国・都道府県</div>'+
+   '<p class="hint">チェックを入れると追加、外すと解除されます。現在同盟している国の県が選択できます。</p>'+
+   (memberHtml?'<div class="ag-members">'+memberHtml+'</div>':'<div class="ag-empty">現在、追加できる同盟国の県がありません。先に各県と同盟を結んでください。</div>')+
+   '<div class="ag-group-actions"><span class="dim" style="font-size:10px">'+current.members.length+'県を登録中</span>'+
+   '<button class="btn sm" style="color:#9b4b37" onclick="deleteAllianceGroup(\''+esc(current.id)+'\')">このグループを削除</button></div>';
+ }else{
+  editor='<div class="ag-empty">まだグループがありません。上で名前を付けて作成してください。</div>';
+ }
+ body.innerHTML=
+  '<div class="ag-section-title">新しいグループを作成</div>'+
+  '<div class="ag-create-row"><input id="alliance-group-name" maxlength="24" placeholder="例：北日本連合">'+
+  '<button class="btn primary" onclick="createAllianceGroupFromInput()">作成</button></div>'+
+  '<div class="hint">グループ名は自由に決められます。作成後、下から参加する県を選べます。</div>'+
+  '<div class="ag-section-title">作成済みグループ</div>'+
+  (groups.length?'<select class="ag-group-select" onchange="selectAllianceGroup(this.value)">'+options+'</select>':'')+
+  editor;
+}
+function createAllianceGroup(name){
+ const clean=String(name||"").trim().replace(/[「」『』]/g,"").slice(0,24);
+ if(!clean){toast("グループ名を入力してください。");return false;}
+ ensureAllianceGroups();
+ if(S.allianceGroups.some(g=>g.name.toLowerCase()===clean.toLowerCase())){
+  toast("同じ名前のグループがすでにあります。");return false;
+ }
+ const id="ag_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7);
+ S.allianceGroups.push({id,name:clean,members:[],createdTurn:S.turn});
+ ALLIANCE_GROUP_EDIT_ID=id;save();renderAll();renderAllianceGroupManager();
+ toast("「"+clean+"」グループを作成しました。");
+ return true;
+}
+function createAllianceGroupFromInput(){
+ const input=$("alliance-group-name");
+ createAllianceGroup(input?.value||"");
+}
+function selectAllianceGroup(id){
+ ALLIANCE_GROUP_EDIT_ID=String(id||"");
+ renderAllianceGroupManager();
+}
+function renameAllianceGroup(){
+ const group=ensureAllianceGroups().find(g=>g.id===ALLIANCE_GROUP_EDIT_ID);
+ const input=$("alliance-group-rename");
+ if(!group||!input)return;
+ const name=input.value.trim().slice(0,24);
+ if(!name){toast("グループ名を入力してください。");return;}
+ if(S.allianceGroups.some(g=>g.id!==group.id&&g.name.toLowerCase()===name.toLowerCase())){
+  toast("同じ名前のグループがすでにあります。");return;
+ }
+ group.name=name;save();renderAll();renderAllianceGroupManager();toast("グループ名を変更しました。");
+}
+function toggleAllianceGroupMember(groupId,prefectureId,checked){
+ const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
+ const id=Number(prefectureId);
+ if(!group||!Number.isInteger(id)||id<0||id>=47)return;
+ const has=group.members.includes(id);
+ if(checked&&!has){
+  if(!isAllianceMemberPrefecture(id)){toast("この県は現在、同盟国に属していません。");renderAllianceGroupManager();return;}
+  group.members.push(id);
+ }else if(!checked&&has){
+  group.members=group.members.filter(x=>x!==id);
+ }
+ save();renderAll();renderAllianceGroupManager();
+}
+function deleteAllianceGroup(id){
+ const group=ensureAllianceGroups().find(g=>g.id===String(id));
+ if(!group)return;
+ if(!confirm("「"+group.name+"」グループを削除しますか？"))return;
+ S.allianceGroups=S.allianceGroups.filter(g=>g.id!==group.id);
+ ALLIANCE_GROUP_EDIT_ID=S.allianceGroups[0]?.id||"";
+ save();renderAll();renderAllianceGroupManager();toast("グループを削除しました。");
+}
+function allianceGroupCommand(text){
+ const clean=String(text||"").trim();
+ if(!clean)return false;
+ ensureAllianceGroups();
+ const createIntent=/(?:グループ|連合).{0,18}(?:作りたい|作って|作成|結成|作る)|(?:作りたい|作って|作成|結成|作る).{0,18}(?:グループ|連合)/.test(clean);
+ if(createIntent){
+  let name="";
+  const quoted=clean.match(/[「『"“]([^」』"”]{1,24})[」』"”]/);
+  if(quoted)name=quoted[1];
+  if(!name){
+   const labeled=clean.match(/(?:グループ名|名前|名称)\s*(?:は|を|[:：=])\s*([^\s、。]{1,24})/);
+   if(labeled)name=labeled[1];
+  }
+  if(!name){
+   const trailing=clean.match(/([^\s、。]{1,20}?)(?:同盟)?グループ/);
+   if(trailing&&trailing[1]&&!/^(?:同盟|新しい|新規|この|その|グループ)$/u.test(trailing[1]))name=trailing[1];
+  }
+  if(name)createAllianceGroup(name);
+  else{openAllianceGroups();toast("作りたいグループの名前を入力してください。");}
+  return true;
+ }
+ const group=ensureAllianceGroups().slice().sort((a,b)=>b.name.length-a.name.length)
+  .find(g=>clean.includes(g.name));
+ const isAdd=/(?:追加|入れて|加えて|参加させ|組み込んで|入れたい)/.test(clean);
+ const isRemove=/(?:外して|外す|除いて|解除|削除して|抜いて)/.test(clean);
+ if((isAdd||isRemove)&&group){
+  const places=findPlaces(clean);
+  if(!places.length){toast("追加・解除する都道府県名も書いてください。");return true;}
+  let changed=0,skipped=0;
+  places.forEach(place=>{
+   const id=place.id,has=group.members.includes(id);
+   if(isAdd&&!has){
+    if(isAllianceMemberPrefecture(id)){group.members.push(id);changed++;}
+    else skipped++;
+   }else if(isRemove&&has){group.members=group.members.filter(x=>x!==id);changed++;}
+  });
+  save();renderAll();
+  toast(isAdd?changed+"県を「"+group.name+"」に追加しました。"+(skipped?" 同盟外の"+skipped+"県は追加していません。":""):(changed+"県を「"+group.name+"」から外しました。"));
+  if($("m-alliance-groups")?.classList.contains("open"))renderAllianceGroupManager();
+  return true;
+ }
+ if(/グループ/.test(clean)&&/(?:追加|入れて|加えて|外して|解除)/.test(clean)){
+  openAllianceGroups();toast("管理するグループを選んでください。");return true;
+ }
+ return false;
+}
+/* ================= 同盟グループ管理ここまで ================= */
+
 /* ================= ターン解決 ================= */
 function addAction(){
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
+  if(allianceGroupCommand(txt)){inp.value="";renderAll();save();return;}
   if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
   const parsed=localOrderPlan(txt),lab="AIに指示："+labelOf(parsed.intent,findPlaces(txt));
   S.actions.push({text:txt,label:lab});
@@ -1828,6 +2020,29 @@ function fetchAIWithTimeout(url,options,timeoutMs){
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   return fetch(url,{...options,signal:controller.signal}).finally(()=>clearTimeout(timer));
 }
+function waitForAI(milliseconds){return new Promise(resolve=>setTimeout(resolve,milliseconds));}
+async function fetchAIWithRetry(url,options,timeoutMs){
+  let lastError=null;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const response=await fetchAIWithTimeout(url,options,timeoutMs);
+      if(attempt===0&&[429,502,503].includes(response.status)){
+        await waitForAI(450);
+        continue;
+      }
+      return response;
+    }catch(error){
+      lastError=error;
+      if(attempt===0&&error?.name!=="AbortError"){
+        await waitForAI(450);
+        continue;
+      }
+      throw error;
+    }
+  }
+  if(lastError)throw lastError;
+  throw new Error("AI接続を再試行しましたが応答を取得できませんでした。");
+}
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id),p=PREFS[id];
   const sys=[
@@ -1850,7 +2065,7 @@ async function aiReply(id,txt,history=[]){
   });
   let res;
   try{
-    res=await fetchAIWithTimeout(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
+    res=await fetchAIWithRetry(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
       method:"POST",
       headers:aiRequestHeaders(c),
       body:JSON.stringify({
@@ -1999,7 +2214,7 @@ async function planPlayerDirective(text){
    "対象は47都道府県の名前またはnull。ゲーム内にない結果を捏造しない。JSONだけ返してください。"+
    '形式: {"actions":[{"intent":"上記","target":"都道府県名またはnull","reason":"実行判断の短い説明"}]}'+
    "世界の状況: "+JSON.stringify(snapshot)+"\nプレイヤーの指示: "+text;
-  const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+  const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
    method:"POST",headers:aiRequestHeaders(cfg),
    body:JSON.stringify({model:cfg.model,temperature:.15,max_tokens:600,response_format:{type:"json_object"},
     messages:[{role:"system",content:"あなたは日本語の意図を理解するゲーム参謀AIです。JSONだけを返してください。"},{role:"user",content:prompt}]})
@@ -2151,7 +2366,7 @@ function bindMapNavigation(svg){
 
 function renderAll(){
   if(!S) return;
-  renderHeader(); renderTimeline(); renderMap(); renderChatHead(); renderChat();
+  renderHeader(); renderTimeline(); renderMap(); renderChatHead(); renderChat(); renderAllianceGroupSummary();
   $("datepill").textContent=dateStr(S.day);
   $("ap-note").textContent="行動力 "+S.ap+"/3";
   $("scene-idx").textContent=((S.sceneIdx||0)+1)+"/"+Math.max(1,S.scenes.length);
@@ -2940,6 +3155,7 @@ function startVoice(target){
   const saved=loadSave();
   if(saved&&!saved.over){
     S=saved;SEL=Number.isInteger(S.player)?S.player:0;
+    S.allianceGroups=Array.isArray(S.allianceGroups)?S.allianceGroups:[];
     if(!S.rel)S.rel=PREFS.map(()=>0);
     S.ally=S.ally||PREFS.map(()=>false);
     S.actions=S.actions||[];S.turnReport=S.turnReport||null;S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
