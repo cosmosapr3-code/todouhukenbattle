@@ -19,7 +19,7 @@
  */
 
 const SERVICE_NAME = "todouhukenbattle-ai";
-const BUILD_VERSION = "2026-12-02-gemma-queued-retry-3";
+const BUILD_VERSION = "2026-12-02-gemma-queued-retry-4";
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 const MAX_BODY_BYTES = 160 * 1024;
@@ -330,7 +330,7 @@ async function runAI(messages, maxTokens, temperature, env) {
   try {
     const timeout = new Promise(function (_, reject) {
       timeoutId = setTimeout(function () {
-        const error = new Error("Workers AIの生成が18秒以内に完了しませんでした。");
+        const error = new Error("Workers AIの生成が24秒以内に完了しませんでした。");
         error.status = 504;
         reject(error);
       }, AI_GENERATION_TIMEOUT_MS);
@@ -483,7 +483,7 @@ async function handleChat(request, env) {
         : status === 503
           ? "Workers AI Bindingまたはモデルを利用できません。Cloudflareの設定を確認してください。"
           : status === 504
-            ? "Workers AIの返答生成が18秒でタイムアウトしました。モデルの混雑状況を確認してください。"
+            ? "Workers AIの返答生成が24秒でタイムアウトしました。モデルの混雑状況を確認してください。"
             : "Workers AIの生成に失敗しました。";
 
     return errorResponse(
