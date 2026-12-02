@@ -2439,7 +2439,7 @@ async function planPlayerDirective(text){
    method:"POST",headers:aiRequestHeaders(cfg),
    body:JSON.stringify({model:cfg.model,temperature:.15,max_tokens:600,response_format:{type:"json_object"},
     messages:[{role:"system",content:"あなたは日本語の意図を理解するゲーム参謀AIです。JSONだけを返してください。"},{role:"user",content:prompt}]})
-  });
+  },20000);
   if(!response.ok)throw new Error("HTTP "+response.status);
   const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
   const parsed=JSON.parse(raw.replace(/```json|```/g,"").trim());
@@ -2514,7 +2514,13 @@ function executePlannedDirective(plan,originalText){
   const ev=[{k:"trade",cap:msg,e:"📈",art:"econ",body:msg}];
   S.log.push({day:S.day,turn:S.turn,txt:esc(msg)});return {msg:msg,ev:ev};
  }
- const verb=command[plan.intent]||"会談",targetText=plan.target!==null&&plan.target!==S.player?PREFS[plan.target].name:"";
+ const verb=command[plan.intent]||"会談";
+ /* Keep the explicitly named prefecture even when it is the player's own prefecture.
+    If the LLM returned a null target, recover it from the original instruction. */
+ const textTargets=findPlaces(String(originalText||""));
+ const plannedTarget=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<47
+  ?plan.target:(textTargets.length?textTargets[0].id:null);
+ const targetText=plannedTarget!==null?PREFS[plannedTarget].name:"";
  const result=resolveAction(verb+(targetText?" "+targetText:""));
  if(result.msg)result.msg="AI判断："+plan.reason+" "+result.msg;
  return result;
