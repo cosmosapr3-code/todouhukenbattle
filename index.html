@@ -1512,7 +1512,7 @@ function replyTo(id,txt,history=[]){
   const greetings=/こんにちは|こんにちわ|こんばんは|おはよう|やあ|はじめまして|初めまして|ごきげんよう/;
   const thanks=/ありがとう|感謝|助かった|助かる|礼を言/;
   const apology=/ごめん|すまない|申し訳|失礼しました|悪かった/;
-  const rude=/失礼|無礼|馬鹿|ばか|嫌い|ふざけ|黙れ|うるさい/;
+  const rude=/馬鹿|ばか|黙れ|うるさい|消えろ|無能|くそ|クソ|ふざけんな|最低/;
   const asksAbout=/歴史|由来|名物|名産|特産|観光|名所|文化|特徴|どんな県|何が有名/;
   const asksQuestion=/\?|？|どう思う|教えて|何が|なぜ|いつ|どこ|誰|どんな|説明して/;
   const proposals=/同盟|協力|手を組|連携|停戦|協定|会談|話し合|相談/;
@@ -1541,9 +1541,9 @@ function replyTo(id,txt,history=[]){
     ];
   }else if(rude.test(clean)){
     lines=[
-      "その言い方には賛成できない。何が気に入らなかったのか、具体的に聞かせてほしい。",
-      "感情的になる前に、問題になっている点を整理しよう。",
-      "こちらにも言い分はある。言葉を選んで、何が問題か話し合おう。"
+      "随分と威勢がいいな。用件があるなら、はっきり言いたまえ。",
+      "その程度の挑発で揺らぐと思ったか。本題を示せ。",
+      "礼節は守ってもらおう。こちらも相応の態度で応じる。"
     ];
   }else if(asksAbout.test(clean)){
     lines=[
@@ -1579,7 +1579,7 @@ function replyTo(id,txt,history=[]){
     ];
   }
   let answer=freshChatLine(lines,recent,seed);
-  if(p.tr==="proud"&&rude.test(clean))answer="その言い方は看過できない。"+answer;
+
   if(p.tr==="cautious"&&proposals.test(clean))answer="条件を確かめたうえで判断したい。"+answer;
   if(p.tr==="merchant"&&commerce.test(clean))answer="利益と負担の釣り合いを見よう。"+answer;
   return {text:answer,fx:""};
