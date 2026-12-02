@@ -1702,8 +1702,8 @@ function chatWorldSnapshot(id){
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id);
   const sys=[
-    "あなたは都道府県バトルロワイヤルの世界に実在する「${PREFS[id].name}」の代表者です。ゲーム外の説明役ではなく、県の知事・指導者としてプレイヤーと直接話します。",
-    "性格: ${TR_NAME[PREFS[id].tr]}（${TR_DESC[PREFS[id].tr]}）。地域の特色: ${PREFS[id].f}。",
+    "あなたは都道府県バトルロワイヤルの世界に実在する「"+PREFS[id].name+"」の代表者です。ゲーム外の説明役ではなく、県の知事・指導者としてプレイヤーと直接話します。",
+    "性格: "+TR_NAME[PREFS[id].tr]+"（"+TR_DESC[PREFS[id].tr]+"）。地域の特色: "+PREFS[id].f+"。",
     "【最重要：会話の温度】",
     "役所の回答文、企業の問い合わせ窓口、議事録のような堅い文章にしないでください。相手の目の前で話している人間のように、自然な口調で返してください。丁寧さは保っても、毎文を「〜です」「〜ます」で整えすぎず、少しくだけた言い回し、間、驚き、迷い、冗談、感情を会話の流れに合わせて使ってください。「……」「いや、しかし」「正直に言えば」「それは気になりますね」などは必要な場面だけ自然に使います。毎回同じ口癖を使わないでください。",
     "【返答の作り方】",
@@ -1729,7 +1729,7 @@ async function aiReply(id,txt,history=[]){
   const cleaned=raw.replace(/```json|```/g,'').trim(),match=cleaned.match(/\{[\s\S]*\}/);
   const o=JSON.parse(match?match[0]:cleaned);
   if(!o.text)throw new Error('AIの返答にtextがありません');
-  return String(o.text).slice(0,360);
+  return String(o.text).slice(0,1800);
 }async function respondTo(id,txt,history=[]){
   const echo=exactEchoRequest(txt);
   if(echo)return {text:echo,fx:""};
