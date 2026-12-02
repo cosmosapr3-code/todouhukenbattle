@@ -26,7 +26,8 @@ const MAX_BODY_BYTES = 160 * 1024;
 const MAX_MESSAGES = 24;
 const MAX_MESSAGE_CHARS = 50000;
 const MAX_TOTAL_CHARS = 120000;
-const MAX_OUTPUT_TOKENS = 4096;
+const MAX_OUTPUT_TOKENS = 1200;
+const AI_GENERATION_TIMEOUT_MS = 23000;
 
 const RATE_LIMIT_PER_MINUTE = 30;
 const RATE_WINDOW_MS = 60 * 1000;
@@ -322,14 +323,27 @@ async function runAI(messages, maxTokens, temperature, env) {
 
   let result;
 
+  let timeoutId;
   try {
-    result = await env.AI.run(MODEL, input);
+    const timeout = new Promise(function (_, reject) {
+      timeoutId = setTimeout(function () {
+        const error = new Error("Workers AIの生成が23秒以内に完了しませんでした。");
+        error.status = 504;
+        reject(error);
+      }, AI_GENERATION_TIMEOUT_MS);
+    });
+    result = await Promise.race([
+      env.AI.run(MODEL, input),
+      timeout
+    ]);
   } catch (error) {
     const message = getErrorMessage(error);
     const lower = message.toLowerCase();
 
     const wrapped = new Error(message);
-    if (
+    if (Number(error && error.status) === 504) {
+      wrapped.status = 504;
+    } else if (
       lower.includes("quota") ||
       lower.includes("rate limit") ||
       lower.includes("too many") ||
@@ -347,6 +361,8 @@ async function runAI(messages, maxTokens, temperature, env) {
       wrapped.status = 502;
     }
     throw wrapped;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 
   const answer = extractAIText(result);
@@ -439,7 +455,9 @@ async function handleChat(request, env) {
         ? "Workers AIの利用上限またはレート制限に達しました。"
         : status === 503
           ? "Workers AI Bindingまたはモデルを利用できません。Cloudflareの設定を確認してください。"
-          : "Workers AIの生成に失敗しました。";
+          : status === 504
+            ? "Workers AIの返答生成が23秒でタイムアウトしました。短い内容でもう一度試してください。"
+            : "Workers AIの生成に失敗しました。";
 
     return errorResponse(
       message,
