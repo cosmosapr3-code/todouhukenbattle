@@ -436,6 +436,18 @@ svg#map{max-height:100%;overflow:visible}
 .ag-member input{accent-color:#8a6a45}
 .ag-group-actions{display:flex;gap:7px;justify-content:space-between;align-items:center;margin-top:12px}
 .ag-empty{font-size:11.5px;line-height:1.8;color:#8d7c62;padding:10px;border:1px dashed #dccdb0;border-radius:7px;background:#fbf7ee}
+.ag-meeting-box{margin-top:16px;padding:11px;border:1px solid #d9c8a8;border-radius:9px;background:#faf5e9}
+.ag-meeting-box textarea{width:100%;min-height:64px;resize:vertical;border:1px solid #dfd1b8;border-radius:6px;background:#fffdf7;padding:8px;font:inherit;font-size:12px}
+.ag-meeting-head{font-weight:800;color:#6f5434;margin-bottom:5px}
+.ag-meeting-hint{font-size:10px;color:#918067;line-height:1.65;margin:5px 0 8px}
+.ag-meeting-progress{font-size:11px;color:#805d2d;margin:8px 0}
+.ag-meeting-archive{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.ag-meeting-archive button{display:block;width:100%;text-align:left;padding:8px;border:1px solid #e5d8bf;background:#fffaf0;border-radius:6px;color:#493e30;font:inherit;font-size:11px}
+.ag-meeting-transcript{margin-top:10px;border-top:1px solid #dfd1b8;padding-top:9px}
+.ag-meeting-line{padding:8px;margin:6px 0;border-left:3px solid #b99a69;border-radius:4px;background:#fffdf7;font-size:11.5px;line-height:1.75}
+.ag-meeting-line b{color:#735637}
+.ag-meeting-line small{display:block;color:#98866b;font-size:9.5px;margin-bottom:2px}
+.ag-meeting-line.fallback{border-left-color:#c18b6a}
 @media(max-width:560px){.ag-members{grid-template-columns:1fr}.ag-create-row,.ag-rename-row{flex-wrap:wrap}}
 </style>
 </head>
@@ -1161,6 +1173,8 @@ function ensureAllianceGroups(){
  S.allianceGroups=S.allianceGroups.filter(g=>g&&typeof g==="object"&&typeof g.name==="string")
   .map(g=>({id:String(g.id||("ag_"+Math.random().toString(36).slice(2))),name:String(g.name).trim().slice(0,24),
     members:Array.isArray(g.members)?[...new Set(g.members.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<47))]:[],
+    meetings:Array.isArray(g.meetings)?g.meetings.slice(-6):[],
+    meetingBusy:!!g.meetingBusy,
     createdTurn:Number.isFinite(g.createdTurn)?g.createdTurn:S.turn}));
  return S.allianceGroups;
 }
@@ -1205,7 +1219,8 @@ function renderAllianceGroupManager(){
    '<p class="hint">チェックを入れると追加、外すと解除されます。現在同盟している国の県が選択できます。</p>'+
    (memberHtml?'<div class="ag-members">'+memberHtml+'</div>':'<div class="ag-empty">現在、追加できる同盟国の県がありません。先に各県と同盟を結んでください。</div>')+
    '<div class="ag-group-actions"><span class="dim" style="font-size:10px">'+current.members.length+'県を登録中</span>'+
-   '<button class="btn sm" style="color:#9b4b37" onclick="deleteAllianceGroup(\''+esc(current.id)+'\')">このグループを削除</button></div>';
+   '<button class="btn sm" style="color:#9b4b37" onclick="deleteAllianceGroup(\''+esc(current.id)+'\')">このグループを削除</button></div>'+
+   renderAllianceMeetingPanel(current);
  }else{
   editor='<div class="ag-empty">まだグループがありません。上で名前を付けて作成してください。</div>';
  }
@@ -1226,7 +1241,7 @@ function createAllianceGroup(name){
   toast("同じ名前のグループがすでにあります。");return false;
  }
  const id="ag_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7);
- S.allianceGroups.push({id,name:clean,members:[],createdTurn:S.turn});
+ S.allianceGroups.push({id,name:clean,members:[],meetings:[],meetingBusy:false,createdTurn:S.turn});
  ALLIANCE_GROUP_EDIT_ID=id;save();renderAll();renderAllianceGroupManager();
  toast("「"+clean+"」グループを作成しました。");
  return true;
@@ -1271,6 +1286,165 @@ function deleteAllianceGroup(id){
  ALLIANCE_GROUP_EDIT_ID=S.allianceGroups[0]?.id||"";
  save();renderAll();renderAllianceGroupManager();toast("グループを削除しました。");
 }
+/* ================= 同盟グループ会議 ================= */
+function allianceMeetingMember(id){
+ const p=PREFS[id],leader=S.owner[id];
+ return {id:id,name:p.name,personality:TR_NAME[p.tr],personalityDescription:TR_DESC[p.tr],
+  regionalFeature:p.f,region:p.reg,leader:PREFS[leader]?.name||p.name,
+  economy:Math.round(S.eco[id]||0),military:Math.round(S.mil[id]||0)};
+}
+function allianceMeetingFallback(id,previous){
+ const trait=PREFS[id].tr;
+ const replies={
+  aggressive:"私は結論を急ぐべきだと思う。先ほどの意見は大事だが、実行できる案にまとめよう。",
+  cautious:"賛成できる部分はあります。ただ、費用や各県の負担を確かめてから決めるべきです。",
+  merchant:"協力するなら経済面の利益を明確にしましょう。物流や産業の連携から始めるのがよいと思います。",
+  proud:"各県の事情や独自性を尊重してほしい。互いの強みを生かす形なら賛成です。",
+  stoic:"……意見は聞きました。まず実現できる部分から着実に進めるのがよいでしょう。",
+  opportunist:"今の情勢なら動く価値はあります。こちらにも利益がある形で協力したいですね。",
+  loyal:"一度決めた約束は守りましょう。困った県があれば、互いに支え合いたいです。",
+  crafty:"合意だけでは不十分です。役割分担と、問題が起きたときの見直し方も決めておきましょう。"
+ };
+ const prior=previous.length?"「"+PREFS[previous[previous.length-1].speakerId].name+"の意見も踏まえると、」":"";
+ return prior+(replies[trait]||"皆さんの意見を聞きました。協力できる部分から進めたいです。");
+}
+function allianceMeetingTranscript(meeting){
+ const speeches=Array.isArray(meeting.speeches)?meeting.speeches:[];
+ const rows=speeches.map((line,i)=>{
+  const speaker=PREFS[line.speakerId]?.name||"参加県";
+  const target=Number.isInteger(line.targetId)?PREFS[line.targetId]?.name:"全員";
+  return '<div class="ag-meeting-line '+(line.source==="fallback"?"fallback":"")+'"><small>#'+(i+1)+' ／ '+esc(speaker)+' → '+esc(target)+(line.source==="fallback"?" ／ 補完発言":"")+'</small><b>'+esc(speaker)+'</b><div>'+esc(line.text)+'</div></div>';
+ }).join("");
+ return '<div class="ag-meeting-transcript"><div class="ag-section-title">'+esc(meeting.topic)+' ・ '+speeches.length+'/'+meeting.expectedMembers.length+'県が発言</div>'+rows+
+  '<div class="ag-meeting-hint">'+(meeting.status==="complete"?"参加県全員の発言が完了しました。":"会議は未完了です。")+'</div></div>';
+}
+function renderAllianceMeetingPanel(group){
+ const archives=(group.meetings||[]).slice().reverse().map(m=>
+  '<button type="button" onclick="showAllianceMeeting(\''+esc(group.id)+'\',\''+esc(m.id)+'\')"><b>'+esc(m.topic||"グループ会議")+'</b> <small>第'+Number(m.turn||0)+'ターン・'+(m.speeches||[]).length+'/'+(m.expectedMembers||[]).length+'発言・'+(m.status==="complete"?"完了":"未完了")+'</small></button>'
+ ).join("");
+ return '<section class="ag-meeting-box"><div class="ag-meeting-head">🗣 グループ内で会議</div>'+
+  '<div class="ag-meeting-hint">登録された全県が最低1回ずつ発言します。先に話した県の意見を受けて、別の県に返す形で話し合います。</div>'+
+  '<textarea id="alliance-meeting-topic" maxlength="500" placeholder="議題（例：北日本の交通整備と災害時の相互支援）"></textarea>'+
+  '<button class="btn primary" id="alliance-meeting-start" '+(group.meetingBusy?"disabled":"")+' onclick="startAllianceGroupMeeting(\''+esc(group.id)+'\')">'+(group.meetingBusy?"会議進行中…":"このグループで会議を始める")+'</button>'+
+  '<div id="alliance-meeting-progress" class="ag-meeting-progress" aria-live="polite"></div>'+
+  (archives?'<div class="ag-section-title">過去の会議</div><div class="ag-meeting-archive">'+archives+'</div>':'')+
+  '<div id="alliance-meeting-transcript"></div></section>';
+}
+function showAllianceMeeting(groupId,meetingId){
+ const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
+ const meeting=group?.meetings?.find(m=>m.id===String(meetingId));
+ if(!group||!meeting)return;
+ renderAllianceGroupManager();
+ const body=$("alliance-meeting-transcript");
+ if(body)body.innerHTML=allianceMeetingTranscript(meeting);
+ const progress=$("alliance-meeting-progress");
+ if(progress)progress.textContent=meeting.status==="complete"?"会議終了":meeting.speeches.length+"県が発言済み";
+}
+function normalizeAllianceMeetingSpeeches(batch,raw,meeting,allMembers){
+ const result=[],used=new Set();
+ for(const item of (Array.isArray(raw)?raw:[])){
+  let speakerId=Number(item?.speakerId??item?.id);
+  if(!Number.isInteger(speakerId)&&typeof item?.speaker==="string")speakerId=allMembers.find(p=>p.name===item.speaker)?.id;
+  if(!batch.includes(speakerId)||used.has(speakerId))continue;
+  const line=String(item?.text||item?.dialogue||"").trim().slice(0,360);
+  if(!line)continue;
+  let targetId=Number(item?.targetId);
+  if(!meeting.expectedMembers.includes(targetId)||targetId===speakerId){
+   targetId=meeting.speeches.length?meeting.speeches[meeting.speeches.length-1].speakerId:allMembers.find(p=>p.id!==speakerId)?.id;
+  }
+  result.push({speakerId,targetId,text:line,source:"ai",day:S.day,turn:S.turn});
+  used.add(speakerId);
+ }
+ for(const id of batch){
+  if(used.has(id))continue;
+  const last=meeting.speeches.concat(result).slice(-1)[0];
+  const targetId=last&&last.speakerId!==id?last.speakerId:allMembers.find(p=>p.id!==id)?.id;
+  result.push({speakerId:id,targetId,text:allianceMeetingFallback(id,meeting.speeches.concat(result)),source:"fallback",day:S.day,turn:S.turn});
+ }
+ return result.sort((a,b)=>batch.indexOf(a.speakerId)-batch.indexOf(b.speakerId));
+}
+async function generateAllianceMeetingBatch(group,meeting,batch,allMembers){
+ const cfg=aiCfg();
+ const roster=batch.map(id=>allMembers.find(p=>p.id===id)).filter(Boolean);
+ const previous=meeting.speeches.slice(-8).map(s=>({speaker:PREFS[s.speakerId].name,to:PREFS[s.targetId]?.name||"全員",text:s.text}));
+ const prompt={
+  group:group.name,topic:meeting.topic,allParticipants:allMembers,speakNow:roster,previousSpeeches:previous,
+  rules:[
+   "speakNow内の各県は必ず1回ずつ発言。speakerIdの重複・欠落は禁止。",
+   "発言は1〜3文。各県の性格・地域性・経済・立場を反映し、全員が同じ結論にならない。",
+   "すでに話した県の発言を具体的に受け、同意・反対・質問・補足を交えた県同士の会話にする。",
+   "targetIdは別の参加県。自分自身を相手にしない。",
+   "会議での提案をゲーム内で実行済みと偽らない。",
+   "JSONのみ。形式: {speeches:[{speakerId:数値,targetId:数値,text:発言}]}"
+  ]
+ };
+ const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+  method:"POST",headers:aiRequestHeaders(cfg),
+  body:JSON.stringify({model:cfg.model,temperature:.68,max_tokens:900,
+   messages:[
+    {role:"system",content:"複数の都道府県代表者が参加する会議を進行します。必須の発言者を漏らさず、個性ある自然な日本語の発言をJSONで返してください。"},
+    {role:"user",content:JSON.stringify(prompt)}
+   ]})
+ },20000);
+ let payload={};
+ try{payload=await response.json();}catch(e){throw new Error("Workerの会議応答をJSONとして読めませんでした。");}
+ if(!response.ok){
+  const er=payload?.error||{};
+  throw new Error("HTTP "+response.status+" "+String(er.message||"AI接続エラー")+(er.detail?" / "+er.detail:""));
+ }
+ const raw=String(payload?.choices?.[0]?.message?.content||"");
+ const fence=String.fromCharCode(96).repeat(3);
+ const cleaned=raw.split(fence+"json").join("").split(fence).join("").trim();
+ const match=cleaned.match(/\{[\s\S]*\}/);
+ if(!match)throw new Error("会議AIから発言データを取得できませんでした。");
+ const parsed=JSON.parse(match[0]);
+ return normalizeAllianceMeetingSpeeches(batch,parsed.speeches,meeting,allMembers);
+}
+function updateAllianceMeetingDisplay(meeting){
+ const progress=$("alliance-meeting-progress");
+ if(progress)progress.textContent=meeting.speeches.length+"/"+meeting.expectedMembers.length+"県が発言済み";
+ const transcript=$("alliance-meeting-transcript");
+ if(transcript)transcript.innerHTML=allianceMeetingTranscript(meeting);
+ save();
+}
+async function startAllianceGroupMeeting(groupId){
+ const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
+ if(!group||group.meetingBusy)return;
+ const members=[...new Set(group.members.map(Number).filter(id=>Number.isInteger(id)&&id>=0&&id<47))];
+ if(!members.length){toast("このグループには参加県がありません。");return;}
+ const topic=String($("alliance-meeting-topic")?.value||"").trim().slice(0,500)||group.name+"の今後の協力方針";
+ const meeting={id:"agm_"+Date.now().toString(36),turn:S.turn,day:S.day,topic,status:"running",expectedMembers:members.slice(),speeches:[],startedAt:Date.now()};
+ group.meetings=Array.isArray(group.meetings)?group.meetings:[];
+ group.meetings.push(meeting);if(group.meetings.length>6)group.meetings=group.meetings.slice(-6);
+ group.meetingBusy=true;save();
+ const button=$("alliance-meeting-start");if(button)button.disabled=true;
+ const allMembers=members.map(allianceMeetingMember);
+ try{
+  for(let i=0;i<members.length;i+=5){
+   const batch=members.slice(i,i+5);
+   if($("alliance-meeting-progress"))$("alliance-meeting-progress").textContent="会議中："+Math.min(i+batch.length,members.length)+"/"+members.length+"県";
+   let normalized;
+   try{normalized=await generateAllianceMeetingBatch(group,meeting,batch,allMembers);}
+   catch(error){
+    console.warn("Group meeting AI batch failed; complete with local lines",error);
+    normalized=normalizeAllianceMeetingSpeeches(batch,[],meeting,allMembers);
+    meeting.lastError=String(error?.message||error);
+   }
+   const spoken=new Set(meeting.speeches.map(s=>s.speakerId));
+   normalized.forEach(s=>{if(!spoken.has(s.speakerId)){meeting.speeches.push(s);spoken.add(s.speakerId);}});
+   updateAllianceMeetingDisplay(meeting);
+  }
+  meeting.status="complete";meeting.completedAt=Date.now();save();updateAllianceMeetingDisplay(meeting);
+  toast("会議終了。参加した"+members.length+"県すべてが発言しました。");
+ }catch(error){
+  meeting.status="incomplete";meeting.lastError=String(error?.message||error);save();
+  updateAllianceMeetingDisplay(meeting);toast("会議を完了できませんでした。記録は保存されています。");
+ }finally{
+  group.meetingBusy=false;save();if(button)button.disabled=false;
+ }
+}
+/* ================= 同盟グループ会議ここまで ================= */
+
 function allianceGroupCommand(text){
  const clean=String(text||"").trim();
  if(!clean)return false;
@@ -1294,6 +1468,8 @@ function allianceGroupCommand(text){
  }
  const group=ensureAllianceGroups().slice().sort((a,b)=>b.name.length-a.name.length)
   .find(g=>clean.includes(g.name));
+ const meetingIntent=/(?:会議|話し合い|話し合|討論|協議|会合)/.test(clean)&&/(?:始|開|して|やって|行)/.test(clean);
+ if(group&&meetingIntent){startAllianceGroupMeeting(group.id);return true;}
  const isAdd=/(?:追加|入れて|加えて|参加させ|組み込んで|入れたい)/.test(clean);
  const isRemove=/(?:外して|外す|除いて|解除|削除して|抜いて)/.test(clean);
  if((isAdd||isRemove)&&group){
