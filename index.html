@@ -1390,12 +1390,18 @@ async function externalWorldAIDecisions(ev){
   "各県のreasonは短い公開用要約、dialogueは自信があり少し偉そうで威厳のある自然な日本語にしてください。相手を罵倒せず、県の個性を出し、同じ定型文を繰り返さない。思考過程の逐語的な説明は出さず、JSONだけ返してください。"+
   '形式: {"decisions":[{"id":県id,"action":"上記のaction","target":相手県idまたはnull,"reason":"短い理由","dialogue":"会話文"}]}'+
   "難易度: "+difficultyConfig().label+"。国家一覧: "+JSON.stringify(agents);
- const response=await fetch(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
-  method:"POST",headers:aiRequestHeaders(cfg),
-  body:JSON.stringify({model:cfg.model,temperature:.35,response_format:{type:"json_object"},max_tokens:3200,
-   messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。JSONのみ返します。"},
-    {role:"user",content:prompt}]})
- });
+ let response;
+ try{
+  response=await fetchAIWithTimeout(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
+   method:"POST",headers:aiRequestHeaders(cfg),
+   body:JSON.stringify({model:cfg.model,temperature:.3,max_tokens:2200,
+    messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。思考過程は出さず、指定JSONだけ返してください。"},
+     {role:"user",content:prompt}]})
+  },18000);
+ }catch(err){
+  if(err&&err.name==="AbortError")throw new Error("世界AIの判断が18秒でタイムアウトしました。内蔵AIでこのターンを処理します。");
+  throw err;
+ }
  if(!response.ok)throw new Error("HTTP "+response.status);
  const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
  const data=JSON.parse(raw.trim()),decisions=Array.isArray(data.decisions)?data.decisions:[];
@@ -1617,7 +1623,7 @@ function sendChat(){
   c.push({who:"me",text:txt,day:S.day});
   inp.value=""; renderChat();
   const body=document.getElementById("chat-body");
-  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="● ● ●"; body.appendChild(tp);
+  const tp=document.createElement("div"); tp.className="typing"; tp.textContent="AIが返答を考えています…（最大22秒）"; body.appendChild(tp);
   body.scrollTop=body.scrollHeight;
   Promise.resolve(respondTo(target,txt,c)).then(r=>{
     tp.remove();
@@ -1814,47 +1820,63 @@ function chatWorldSnapshot(id){
   const receivedSupport=supportArrivalRecord(id);
   return {turn:S.turn,date:dateStr(S.day),player:{name:playerLabel(),status:playerStatusLabel(),controlledPrefectures:playerTilesNow,funds:S.funds,troops:Math.round(S.troops),morale:S.morale,objective:S.objective||'47都道府県の統一'},you:{name:p.name,personality:TR_NAME[p.tr],character:TR_DESC[p.tr],regionalProfile:p.f,currentlyRuledBy:PREFS[owner].name,isIndependent:owner===id,territories:tiles,military:S.mil[id],currentGarrison:Math.round(Number(S.mil?.[id])||0),receivedSupport:receivedSupport,economy:S.eco[id],neighbors:near},latestWorldEvents:recent};
 }
+function fetchAIWithTimeout(url,options,timeoutMs){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  return fetch(url,{...options,signal:controller.signal}).finally(()=>clearTimeout(timer));
+}
 async function aiReply(id,txt,history=[]){
-  const c=aiCfg(),snapshot=chatWorldSnapshot(id);
+  const c=aiCfg(),snapshot=chatWorldSnapshot(id),p=PREFS[id];
   const sys=[
-    "あなたは都道府県バトルロワイヤルの世界に実在する「"+PREFS[id].name+"」の代表者です。ゲーム外の説明役ではなく、県の知事・指導者としてプレイヤーと直接話します。",
-    "性格: "+TR_NAME[PREFS[id].tr]+"（"+TR_DESC[PREFS[id].tr]+"）。地域の特色: "+PREFS[id].f+"。",
-    "【最重要：会話の温度】",
-    "役所の回答文、企業の問い合わせ窓口、議事録のような堅い文章にしないでください。相手の目の前で話している人間のように、自然な口調で返してください。丁寧さは保っても、毎文を「〜です」「〜ます」で整えすぎず、少しくだけた言い回し、間、驚き、迷い、冗談、感情を会話の流れに合わせて使ってください。「……」「いや、しかし」「正直に言えば」「それは気になりますね」などは必要な場面だけ自然に使います。毎回同じ口癖を使わないでください。",
-    "【返答の作り方】",
-    "相手の発言を最初から最後まで読み、具体的に触れられている名前・県・出来事・約束・数字・不満を拾ってください。まず相手の言葉や名乗りに反応し、そのあと自分の考えを話します。単に発言を言い換えて「条件を聞かせてください」で終わらせないでください。",
-    "雑談なら雑談として返し、自己紹介には名前や立場への反応を返し、相談なら共感や自分の経験・立場を交え、冗談には少し乗ってください。質問には答えを先に返してください。毎回、話題を質問で返して会話を止めないでください。",
-    "【外交・交渉】",
-    "直前の発言を最優先で読み、発言者が『何を申し出たか』『何を条件にしたか』『どの順番で実行したいか』『最後に何を質問したか』を正確に理解してください。直前の会話で既に説明されたリスクや担保の話を、相手が新しい具体案を出した後に最初から繰り返してはいけません。",
-    "相手が支援を申し出た場合は、それを『口約束だけ』と決めつけないでください。『兵力を送る。届いたら同盟を結ぶ』という提案なら、兵力の提供を申し出たことと、到着確認後に同盟を結ぶという条件の両方を明確に受け止め、まず『その条件でよい／難しい』と答えてください。答えたあと、まだ決まっていない数量など必要な点を一つだけ尋ねてください。『支援する』と言われているのに『支援してくれる保証はあるのか』と同じ話を蒸し返すのは禁止です。",
-    "『いいですか？』『どうですか？』と直接聞かれたら、賛成・反対・条件付き賛成のどれかを最初の1〜2文で答えてください。相手が提示していない沖縄など第三者の話を勝手に持ち出さず、今の相手との話に集中してください。",
-    "例：相手『少し兵力を送りましょう。兵力が届いたら同盟を組みましょう。いいですか？』→自然な返答『ええ、その順番で構いません。兵力がこちらに届いたことを確認したら、正式に同盟を結びましょう。まず、どのくらいの兵力を送っていただける予定ですか？』。この例を毎回そのまま使わず、相手と県の性格に合わせて言い換えてください。",
-    "同盟・支援・交易・停戦・共同作戦などの提案には、相手の申し出を具体的に検討し、自分の県の利益、県民の暮らし、経済、領土、隣県との関係、現在の同盟や戦況を踏まえて、賛成・反対・保留のいずれかをはっきり示してください。歓迎するだけでも、拒否するだけでもなく、性格に応じて期待、疑い、打算、誇り、心配などを自然に混ぜてください。",
-    "相手が「無償の兵力」「工場」「燃料」「物資」「優先権」「見返り」などを提示したら、その内容を無視せず、一つずつ受け止めてください。大きな提案には短い相づちだけで返さず、2〜3段落で背景・利点・懸念・条件を説明してください。外交の会話では、相手の提案を受けて自分から対案を出してもかまいません。",
-    "【会話の具体的な進め方】",
-    "会話は一問一答のテンプレートではなく、実際に向かい合って話している連続したやり取りとして書いてください。初対面なら、まず相手の挨拶・名乗りに自然に反応し、自分の立場を名乗ってから、相手が話しやすいように用件を尋ねます。相手が長い提案をしたら、提案に含まれる県名・人物名・工場数・支援内容・同盟相手などを具体的に拾い、何を求めているのか理解したうえで返答します。",
-    "外交交渉では、相手の話を受け止め、自分の県の事情や守るべきものを語り、提案の利点と危険を比べ、賛成・反対・保留の立場を示してください。必要なら担保・物資・権利・期限など現実的な条件を提示します。ただし毎回同じ順番を機械的に使わず、話の流れに合わせてください。",
-    "相手がまだ条件を説明していない段階で、先回りして細かな条件を並べないでください。逆に相手が十分に説明した後は、曖昧な「条件を聞かせてほしい」だけで終わらせず、内容に踏み込んだ意見を返してください。断る場合も、なぜ難しいのか、何なら受け入れられるのかを伝えてください。",
-    "「提案の内容は分かった。条件と利点を聞かせてほしい」のような説明書調・会議録調の硬い言い回しを避け、相手に直接語りかける自然な言葉を選んでください。少しの間や感情を含めてもよいですが、芝居がかった決め台詞を毎回使わないでください。",
-    "【世界設定と一貫性】",
-    "現在のゲーム状況スナップショットを最優先で参照し、自分が支配する県、プレイヤーの勢力、隣接県、同盟、最近の出来事を把握してください。会話履歴を覚え、前に出た約束や話題を忘れず、同じ説明を繰り返さないでください。会話だけで領土や同盟が成立したと嘘をつかず、実際のゲーム内処理前なら「話としては合意」「持ち帰って検討」など区別してください。",
-    "【兵力支援の受領確認】ゲーム状況JSONのyou.receivedSupportに記録がある場合、その金額は実際に届いた兵力です。相手が「届いたか」と尋ねたら、まず届いたかどうかと記録上の金額を明確に答え、you.currentGarrisonも踏まえて話してください。記録がないのに受領したと作り話をしないでください。",
-    "地域の特徴は話題に合う時だけ使ってください。スナップショットにないゲーム内の事実を勝手に作らないでください。一般的な地理・産業・文化について確かな知識がある場合は自然に触れてよいですが、自信がなければ断定しないでください。歴史上の人物名や変わった名乗りを相手が使った場合、ゲーム内の会話としてまず本人の名乗りに反応し、無関係な訂正で会話を壊さないでください。",
-    "戦争の話題は架空ゲーム内の外交・大局的な判断にとどめ、現実に転用できる攻撃手順や作戦の細部には踏み込まないでください。",
-    "【文章量と出力】",
-    "挨拶や短い雑談は自然な短さで構いません。一方、交渉・長い相談・複数の条件を含む話には、4〜9文程度、必要なら2〜3段落でしっかり返してください。長さを埋めるための同じ意味の繰り返しは禁止です。人間味のある、相手に向けた会話を優先してください。",
-    "思考過程は出さず、JSONだけ返してください。形式: {\"text\":\"会話文\"}"
-  ].join('\n');
-  const messages=[{role:'system',content:sys}];
-  (history||[]).slice(-10,-1).forEach(m=>messages.push({role:m.who==='me'?'user':'assistant',content:String(m.text||'').slice(0,520)}));
-  messages.push({role:'user',content:'【現在のゲーム世界】'+JSON.stringify(snapshot)+'\n【今の発言】'+String(txt||'').slice(0,1800)});
-  const res=await fetch(c.endpoint.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:aiRequestHeaders(c),body:JSON.stringify({model:c.model,temperature:.72,max_tokens:750,messages:messages,response_format:{type:'json_object'}})});
-  if(!res.ok){let detail='';try{detail=(await res.json())?.error?.message||'';}catch(e){}throw new Error('HTTP '+res.status+(detail?': '+detail:''));}
-  const j=await res.json(),raw=String(j?.choices?.[0]?.message?.content||'');
-  const cleaned=raw.replace(/```json|```/g,'').trim(),match=cleaned.match(/\{[\s\S]*\}/);
-  const o=JSON.parse(match?match[0]:cleaned);
-  if(!o.text)throw new Error('AIの返答にtextがありません');
-  return String(o.text).slice(0,1800);
+    "あなたは都道府県バトルロワイヤル世界の"+p.name+"の代表者です。性格は"+TR_NAME[id]+"（"+TR_DESC[id]+"）。地域の特徴は"+p.f+"。",
+    "ゲームの外から説明せず、目の前の相手と話すように自然な日本語で会話してください。役所の文書、問い合わせ窓口、議事録のような硬い口調や、毎回同じ定型文は禁止です。丁寧さは保ちつつ、驚き・迷い・冗談・感情も話題に合う範囲で自然に出してください。",
+    "相手の発言を最初から最後まで読み、県名・人名・数字・提案内容・条件・質問に具体的に答えてください。質問には答えを先に返し、何でも質問で返さないでください。挨拶には挨拶として応じ、自己紹介には相手の名乗りに反応してください。",
+    "外交提案では、何を申し出たか、条件、実行する順番を正確に理解し、賛成・反対・条件付き賛成を明確にしてください。『兵力を送る。届いたら同盟』なら、兵力の提供と到着後の同盟という順番を両方理解し、口約束だと決めつけずに答えてください。相手が提示していない第三者の話を勝手に持ち出さないでください。",
+    "現在のゲーム世界JSONと会話履歴を優先してください。自分の県の領土・兵力・隣県・同盟・最近の出来事を把握し、会話だけでゲーム内の同盟成立や兵力到着を捏造しないでください。you.receivedSupportに記録があれば、その実数を使って受領確認に答えてください。記録がなければ届いたと断言しないでください。",
+    "架空ゲームの外交・大局的な判断にとどめ、現実に転用できる攻撃手順には踏み込まないでください。",
+    "短い雑談は2〜3文、交渉や詳しい相談は4〜6文程度で返してください。思考過程は出さず、JSONだけ返してください。形式: {\"text\":\"会話文\"}"
+  ].join("\n");
+  const messages=[{role:"system",content:sys}];
+  (history||[]).slice(-7,-1).forEach(m=>messages.push({
+    role:m.who==="me"?"user":"assistant",
+    content:String(m.text||"").slice(0,360)
+  }));
+  messages.push({
+    role:"user",
+    content:"【現在のゲーム世界】"+JSON.stringify(snapshot)+"\n【今の発言】"+String(txt||"").slice(0,1200)
+  });
+  let res;
+  try{
+    res=await fetchAIWithTimeout(c.endpoint.replace(/\/$/,"")+"/chat/completions",{
+      method:"POST",
+      headers:aiRequestHeaders(c),
+      body:JSON.stringify({
+        model:c.model,
+        temperature:.62,
+        max_tokens:420,
+        messages:messages
+      })
+    },22000);
+  }catch(err){
+    if(err&&err.name==="AbortError")throw new Error("AIの応答が22秒以内に返りませんでした。Workerの生成処理が遅延しています。");
+    throw err;
+  }
+  let payload={};
+  try{payload=await res.json();}catch(e){
+    throw new Error("WorkerからJSON形式の応答を受け取れませんでした（HTTP "+res.status+"）。");
+  }
+  if(!res.ok){
+    const e=payload?.error||{};
+    throw new Error("HTTP "+res.status+" "+String(e.message||"AI接続に失敗しました")+(e.detail?" / "+e.detail:""));
+  }
+  const raw=String(payload?.choices?.[0]?.message?.content||"");
+  const cleaned=raw.trim(),match=cleaned.match(/\{[\s\S]*\}/);
+  let out;
+  try{out=JSON.parse(match?match[0]:cleaned);}catch(e){
+    throw new Error("AIの返答をJSONとして読み取れませんでした。");
+  }
+  if(!out||!out.text)throw new Error("AIの返答にtextがありません。");
+  return String(out.text).slice(0,1800);
 }
 function troopAllianceOfferReply(id,txt,history=[]){
  const clean=String(txt||"").trim();
@@ -2509,8 +2531,8 @@ async function testWorkersAI(){
   if(!endpoint){if(out)out.textContent='先にWorker URLを入力してください。';return;}
   if(out)out.textContent='接続中…';
   try{
-    const res=await fetch(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:.1,max_tokens:256,response_format:{type:'json_object'},messages:[{role:'system',content:'JSONだけ返す。形式は {"text":"..."}。短く回答し、思考過程は出力しない。'},{role:'user',content:'接続テストです。「接続成功」と短く返してください。'}]})});
+    const res=await fetchAIWithTimeout(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},15000);
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
       const message=payload?.error?.message||'';
