@@ -1625,10 +1625,9 @@ function sendChat(){
     if(r.fallback)toast("外部AIに接続できず、内蔵AIで代答しました。"+(r.error?" 原因："+r.error:"")+" 設定の「AI接続テスト」で確認できます。");
     renderChat(); save();
   }).catch(err=>{
-    console.warn("chat reply fallback",err);
+    console.error("chat processing failed",err);
     tp.remove();
-    const r=replyTo(target,txt,c);
-    c.push({who:"them",text:r.text,day:S.day});
+    c.push({who:"them",text:"【チャット処理エラー】\n返答を取得できませんでした。内蔵AIの定型文には切り替えず、処理を停止しました。\n"+String(err&&err.message||err||"unknown error"),day:S.day});
     renderChat(); save();
   });
 }
@@ -1894,7 +1893,14 @@ async function respondTo(id,txt,history=[]){
   if(echo)return {text:echo,fx:""};
   if(aiOn()){
     try{return {text:await aiReply(id,txt,history),fx:"",external:true};}
-    catch(err){console.error("Workers AI chat failed",err);return {...replyTo(id,txt,history),fallback:true,error:String(err.message||err)};}
+    catch(err){
+      const reason=String(err&&err.message||err||"unknown error");
+      console.error("Workers AI chat failed",reason);
+      return {
+        text:"【外部AIの接続エラー】\n今回はAIから返答を受け取れませんでした。内蔵AIの定型文で代用せず、接続エラーとして表示しています。\n原因："+reason+"\n設定画面の「AI接続テスト」で状態を確認してください。",
+        fx:"",fallback:true,error:reason
+      };
+    }
   }
   return {...replyTo(id,txt,history),fallback:true,error:"外部AIが無効です"};
 }
@@ -2504,7 +2510,7 @@ async function testWorkersAI(){
   if(out)out.textContent='接続中…';
   try{
     const res=await fetch(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:.1,max_tokens:90,response_format:{type:'json_object'},messages:[{role:'system',content:'JSONだけ返す。形式は {"text":"..."}。'},{role:'user',content:'接続テストです。「接続成功」と短く返してください。'}]})});
+      body:JSON.stringify({model:'@cf/zai-org/glm-4.7-flash',temperature:.1,max_tokens:256,response_format:{type:'json_object'},messages:[{role:'system',content:'JSONだけ返す。形式は {"text":"..."}。短く回答し、思考過程は出力しない。'},{role:'user',content:'接続テストです。「接続成功」と短く返してください。'}]})});
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
       const message=payload?.error?.message||'';
