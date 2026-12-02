@@ -1570,7 +1570,7 @@ function addAction(){
 }
 function labelOf(k,places){
   const pn=places&&places[0]?places[0].w:"";
-  const M={attack:"侵攻",sabotage:"工作",ally:"同盟",trade:"交易",recruit:"徴兵",
+  const M={attack:"侵攻",sabotage:"工作",ally:"同盟",support:"兵力支援",trade:"交易",recruit:"徴兵",
     defense:"防衛",recon:"偵察",threat:"威圧",demand:"要求",invite:"交渉",invest:"内政",clarify:"内容確認"};
   return (M[k]||"交渉")+(pn?"・"+pn:"");
 }
