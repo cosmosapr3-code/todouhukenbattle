@@ -1120,7 +1120,7 @@ function resolveAction(text){
         S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
         const defeatedFaction=oldOwner===tgt&&territoryChanges.length>1;
         msg=defeatedFaction
-          ?`${P.name}軍が${byId(tgt).name}の本拠地を制圧。群馬勢力の残存領土もすべて降伏した。`
+          ?`${P.name}軍が${byId(tgt).name}の本拠地を制圧。\${byId(oldOwner).name}勢力の残存領土もすべて降伏した。`
           :`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
         ev.push({k:"capture",tile:tgt,territoryChanges,from:oldOwner,a:S.player,b:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
           e:"⚔",art:"war",body:defeatedFaction
