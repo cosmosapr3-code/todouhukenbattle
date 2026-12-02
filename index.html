@@ -169,6 +169,21 @@ svg#map{height:100%;width:100%}
 .paper .art{font-size:12px;line-height:1.95;color:#4a4032;margin-bottom:9px;padding-bottom:9px;border-bottom:1px dotted #cfbf9f}
 .paper .art .tag{font-size:10px;background:#8a6a45;color:#fdf7e9;padding:1px 5px;border-radius:3px;margin-right:6px;
  font-family:system-ui,sans-serif;letter-spacing:.08em;vertical-align:1px}
+.turn-report-sheet{width:min(760px,94vw);max-height:88vh}
+.turn-report-hero{padding:12px 14px;border:1px solid #d8c7a5;border-radius:9px;background:linear-gradient(135deg,#f8f0de,#fffaf0);margin-bottom:12px}
+.turn-report-hero strong{display:block;font-size:19px;color:#624a2c;letter-spacing:.05em}
+.turn-report-hero span{display:block;font-size:11px;color:#867354;margin-top:4px}
+.turn-report-stats{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 14px}
+.turn-report-stat{border:1px solid #e0d3ba;background:#fffaf0;border-radius:7px;padding:6px 9px;font-size:11px;color:#6d5a3d}
+.turn-report-section{font-size:11px;font-weight:700;color:#806440;letter-spacing:.08em;margin:12px 0 6px}
+.turn-report-item{display:flex;gap:9px;padding:9px 10px;border:1px solid #e7dcc6;border-radius:8px;background:#fffdf7;margin:6px 0}
+.turn-report-icon{font-size:19px;flex:0 0 25px;text-align:center}
+.turn-report-item b{display:block;font-size:12px;color:#483a29;margin-bottom:3px}
+.turn-report-item p{font-size:11px;line-height:1.65;color:#6c604e;margin:0;white-space:normal;overflow-wrap:anywhere}
+.turn-report-empty{font-size:12px;line-height:1.8;color:#786c58;padding:13px;border:1px dashed #d8c9ad;border-radius:8px;background:#fbf6eb}
+.turn-report-actions{display:grid;gap:5px}
+.turn-report-action{font-size:11px;line-height:1.55;padding:7px 9px;border-radius:6px;background:#f5ecdb;border:1px solid #e4d6ba}
+@media(max-width:600px){.turn-report-sheet{max-height:92vh}.turn-report-hero strong{font-size:17px}}
 
 /* start screen */
 .startsheet{max-width:min(980px,95vw)}
@@ -488,6 +503,14 @@ svg#map{max-height:100%;overflow:visible}
       <button class="btn" onclick="resumeGame()" id="btn-resume" style="display:none">続きから</button>
       <button class="btn" onclick="startRandom()">開始地点をおまかせ</button><button class="btn primary" onclick="startConfiguredGame()">この世界に入る</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="m-turn-report">
+  <div class="sheet turn-report-sheet">
+    <div class="sh-head"><h2>📜 ターン結果報告</h2><span class="dim" id="turn-report-turn"></span></div>
+    <div class="sh-body" id="turn-report-body"></div>
+    <div class="sh-foot"><button class="btn primary" onclick="continueTurnReport()">確認した。次の自分のターンへ</button></div>
   </div>
 </div>
 
@@ -1073,6 +1096,7 @@ function resolveAction(text){
 }
 /* ================= ターン解決 ================= */
 function addAction(){
+  if(S&&S.turnReport){toast("先にターン結果を確認して、次のターンへ進んでください。");return;}
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
   if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
@@ -1094,13 +1118,13 @@ let WORLD_TIMER=null,WORLD_RUNNING=false,WORLD_TICK_BUSY=false;
 const WORLD_TICK_MS=18000;
 function updateWorldClockUI(){
  const b=$("world-clock-btn");if(!b)return;
- b.textContent=WORLD_RUNNING?"Ⅱ 世界時間・稼働中":"▶ 世界時間・停止中";
+ b.textContent=WORLD_RUNNING?"Ⅱ 自動進行・稼働中":"▶ 自動進行・停止中";
  b.classList.toggle("running",WORLD_RUNNING);b.classList.toggle("paused",!WORLD_RUNNING);
- b.title=WORLD_RUNNING?"クリックで自動進行を一時停止":"クリックで自動進行を再開";
+ b.title=WORLD_RUNNING?"クリックで自動ターン進行を停止":"クリックすると18秒ごとの自動ターン進行を開始";
 }
 function startWorldClock(){
  if(WORLD_TIMER)clearInterval(WORLD_TIMER);WORLD_RUNNING=true;
- WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
+ WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.turnReport&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
  updateWorldClockUI();
 }
 function toggleWorldClock(){
@@ -1109,12 +1133,14 @@ function toggleWorldClock(){
 }
 async function endTurn(autoTick=false){
  if(!S||S.over||WORLD_TICK_BUSY)return;
+ if(S.turnReport){toast("ターン結果を確認してから次のターンへ進んでください。");return;}
  const directText=$("action-input")?.value.trim();
  if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
  WORLD_TICK_BUSY=true;
  const btn=$("btn-end");if(btn)btn.disabled=true;
  try{
-  ensureWorldAIState();const ev=[],pending=S.actions.slice();S.actions=[];
+  ensureWorldAIState();const resolvedTurn=S.turn,fundsBefore=S.funds,troopsBefore=S.troops;
+  const ev=[],pending=S.actions.slice();S.actions=[];
   for(const action of pending){
    const plan=await planPlayerDirective(action.text),steps=Array.isArray(plan.steps)&&plan.steps.length?plan.steps:[plan];
    for(const step of steps){
@@ -1129,7 +1155,18 @@ async function endTurn(autoTick=false){
   const ai=await aiPhase(ev);
   S.turn++;S.day+=3;S.ap=3;S.defBoost=0;
   pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();
-  renderAll();save();showWorldEventEffects(ev);
+  const reportEvents=ev.filter(e=>e&&(e.cap||e.body)).map(e=>({
+   k:e.k||null,type:e.type||null,cap:String(e.cap||""),body:String(e.body||""),
+   e:e.e||"📌",a:Number.isInteger(e.a)?e.a:null,b:Number.isInteger(e.b)?e.b:null,
+   tile:Number.isInteger(e.tile)?e.tile:null
+  }));
+  S.turnReport={
+   turn:resolvedTurn,nextTurn:S.turn,date:dateStr(S.day),
+   fundsGain:S.funds-fundsBefore,troopsGain:Math.round(S.troops-troopsBefore),
+   actions:pending.map(a=>({label:String(a.label||"指示"),text:String(a.text||"")})),
+   events:reportEvents,outcome:S.over?{title:S.over.title,body:S.over.body}:null
+  };
+  renderAll();save();openTurnReport();
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
  finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
@@ -2062,7 +2099,56 @@ function renderChat(){
 
 /* ---------- モーダル ---------- */
 function openModal(id){ $(id).classList.add("open"); }
-function closeModal(id){ $(id).classList.remove("open"); if(id==="m-simulator") simPause(); }
+function closeModal(id){
+ if(id==="m-turn-report")return;
+ $(id).classList.remove("open"); if(id==="m-simulator") simPause();
+}
+function turnReportMeta(e){
+ const k=e.k||e.type||"world";
+ if(k==="player")return {icon:"🧭",label:"プレイヤーの指示"};
+ if(k==="treaty"||k==="ally")return {icon:"🤝",label:"外交・同盟"};
+ if(k==="ai"||k==="capture")return {icon:"⚔️",label:"領土・戦況"};
+ if(k==="fail"||k==="def")return {icon:"🛡️",label:"防衛・衝突"};
+ if(k==="trade")return {icon:"💱",label:"交易"};
+ if(k==="recruit")return {icon:"🪖",label:"兵力"};
+ if(k==="invest")return {icon:"🏗️",label:"内政・経済"};
+ if(k==="sabotage")return {icon:"🕵️",label:"工作・諜報"};
+ if(k==="worldAI")return {icon:"🧠",label:"各県AIの判断"};
+ if(k==="culture")return {icon:"🎓",label:"文化・交流"};
+ return {icon:e.e||"📌",label:"その他の出来事"};
+}
+function openTurnReport(){
+ const r=S&&S.turnReport;if(!r)return;
+ $("turn-report-turn").textContent="第"+r.turn+"ターンの結果";
+ const actions=(r.actions||[]).map(a=>'<div class="turn-report-action"><b>'+esc(a.label||"指示")+'</b>　'+esc(a.text||"")+'</div>').join("");
+ const events=(r.events||[]).slice(0,30).map(e=>{
+  const meta=turnReportMeta(e),title=String(e.cap||e.body||"出来事が発生").slice(0,180);
+  const detail=e.body&&e.body!==e.cap?String(e.body).slice(0,260):"";
+  return '<article class="turn-report-item"><div class="turn-report-icon">'+esc(meta.icon)+'</div><div><b>'+esc(meta.label)+'：'+esc(title)+'</b>'+(detail?'<p>'+esc(detail)+'</p>':'')+'</div></article>';
+ }).join("");
+ const remaining=Math.max(0,(r.events||[]).length-30);
+ $("turn-report-body").innerHTML=
+  '<div class="turn-report-hero"><strong>第'+r.turn+'ターンで起きたこと</strong><span>'+esc(r.date||dateStr(S.day))+'までの世界の動きをまとめました。次のターンは第'+r.nextTurn+'ターンです。</span></div>'+
+  '<div class="turn-report-stats">'+
+   '<span class="turn-report-stat">💰 収入 '+(r.fundsGain>=0?"+":"")+Number(r.fundsGain||0)+'億</span>'+
+   '<span class="turn-report-stat">🪖 兵力 '+(r.troopsGain>=0?"+":"")+Number(r.troopsGain||0)+'万</span>'+
+   '<span class="turn-report-stat">📌 出来事 '+(r.events||[]).length+'件</span>'+
+  '</div>'+
+  (actions?'<div class="turn-report-section">今回出した指示</div><div class="turn-report-actions">'+actions+'</div>':'')+
+  '<div class="turn-report-section">世界で起きたこと</div>'+
+  (events||'<div class="turn-report-empty">大きな事件や外交上の変化はありませんでした。各県はそれぞれの方針に沿って情勢を見守っています。</div>')+
+  (remaining?'<p class="dim" style="font-size:10px;margin-top:8px">ほかに'+remaining+'件の動きがあります。全体は「記録」から確認できます。</p>':'')+
+  (r.outcome?'<div class="turn-report-empty" style="margin-top:12px"><b>'+esc(r.outcome.title||"ゲーム終了")+'</b><br>'+esc(r.outcome.body||"")+'</div>':'');
+ openModal("m-turn-report");
+}
+function continueTurnReport(){
+ if(!S||!S.turnReport)return;
+ const report=S.turnReport;
+ S.turnReport=null;
+ $("m-turn-report").classList.remove("open");
+ renderAll();save();
+ if(report.events&&report.events.length)showWorldEventEffects(report.events);
+}
 
 function openNews(){
   const n=S.news[0]||buildOpeningNews({...PREFS[S.player],name:playerLabel()});
@@ -2584,7 +2670,7 @@ function startVoice(target){
     S=saved;SEL=Number.isInteger(S.player)?S.player:0;
     if(!S.rel)S.rel=PREFS.map(()=>0);
     S.ally=S.ally||PREFS.map(()=>false);
-    S.actions=S.actions||[];S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
+    S.actions=S.actions||[];S.turnReport=S.turnReport||null;S.scenes=S.scenes&&S.scenes.length?S.scenes:[{t:"再開",e:"📜",art:"misc",cap:"世界が再び動き出す。"}];
     S.news=S.news||[];S.log=S.log||[];S.chat=S.chat||{};S.ap=S.ap===undefined?3:S.ap;
     S.playerName=S.playerName||PREFS[S.player].name;
     S.playerHome=Number.isInteger(S.playerHome)?S.playerHome:S.player;
@@ -2600,11 +2686,16 @@ function startVoice(target){
   }
   renderAll();
   loadPrefectureShapes();
-  if(loadSave()&&!S.over)startWorldClock();
+  if(S.turnReport)openTurnReport();
+  // 新規・再開とも自動ターン進行は停止状態。プレイヤーが指示して進行する。
+  WORLD_RUNNING=false;updateWorldClockUI();
 })();
 
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape") document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));
+  if(e.key==="Escape"){
+    if($("m-turn-report")?.classList.contains("open")){e.preventDefault();return;}
+    document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));
+  }
 });
 
 /* デモ用：AIに再試行（電力切れ表示の代替） */
