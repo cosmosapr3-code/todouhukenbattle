@@ -44,8 +44,19 @@ const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_BUCKETS = new Map();
 
+function normalizeOrigin(origin) {
+  const value = String(origin || "").trim();
+  if (value === "null") return "null";
+  if (!value) return "";
+  try {
+    return new URL(value).origin;
+  } catch (error) {
+    return value.replace(/\/+$/, "");
+  }
+}
+
 function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin);
+  return ALLOWED_ORIGINS.has(normalizeOrigin(origin));
 }
 
 function corsHeaders(origin) {
@@ -275,6 +286,8 @@ function getServiceInfo(env) {
   return {
     ok: true,
     service: SERVICE_NAME,
+    version: "2026-12-02-origin-fix",
+    allowedOrigins: Array.from(ALLOWED_ORIGINS),
     provider: "Cloudflare Workers AI",
     model: MODEL,
     aiBindingConfigured: hasAI,
@@ -293,7 +306,8 @@ async function handleChatCompletion(request, env, origin) {
     return errorResponse(
       "許可されたゲームページからアクセスしてください。",
       403,
-      origin
+      origin,
+      "受信Origin: " + (origin || "(なし)") + " / 許可Origin: " + Array.from(ALLOWED_ORIGINS).join(", ")
     );
   }
 
@@ -453,7 +467,8 @@ export default {
       return errorResponse(
         "このサイトからの接続は許可されていません。",
         403,
-        ""
+        "",
+        "受信Origin: " + origin + " / 許可Origin: " + Array.from(ALLOWED_ORIGINS).join(", ")
       );
     }
 
