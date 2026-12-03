@@ -1257,7 +1257,7 @@ function renderOverseasMap(svg){
    '<circle class="country-halo" cx="'+c.x+'" cy="'+c.y+'" r="'+(selected?27:23)+'"/>'+
    '<circle class="country-war-ring" cx="'+c.x+'" cy="'+c.y+'" r="20"/>'+
    '<circle class="country-dot" cx="'+c.x+'" cy="'+c.y+'" r="18" fill="'+fill+'"/>'+
-   '<text class="country-flag" x="'+c.x+'" y="'+(c.y+6)+'">'+c.flag+'</text>'+bars+
+   '<text class="country-flag" x="'+c.x+'" y="'+(c.y+6)+'">'+(c.historicalForm==="nazi-germany"?"⚠️":c.flag)+'</text>'+bars+
    '<text class="country-name" x="'+c.x+'" y="'+(c.y+34)+'">'+esc(overseasMapName(c))+'</text>'+
    '<text class="country-status" x="'+c.x+'" y="'+(c.y+47)+'">'+status+'</text>'+
    '<title>'+esc(overseasDisplayName(c))+' ／ 国内3勢力・内戦継続 ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title></g>';
@@ -3568,7 +3568,7 @@ function openOverseasChatPicker(){
  if(title)title.textContent="会話する国・勢力を選択";
  if(lead)lead.textContent="各国の3勢力は別々の代表者です。勢力ごとに会話履歴と同盟関係を管理します。";
  grid.innerHTML=S.overseas.countries.map(country=>
-  '<section class="chat-country-group"><h3>'+country.flag+" "+esc(overseasDisplayName(country))+'</h3><div class="chat-country-factions">'+
+  '<section class="chat-country-group"><h3>'+(country.historicalForm==="nazi-germany"?"⚠️":country.flag)+" "+esc(overseasDisplayName(country))+'</h3><div class="chat-country-factions">'+
   country.fragments.map(f=>{
    const factionId=f.id.split("-").pop(),picked=S.overseas.selected===country.id&&S.overseas.selectedFaction===factionId;
    return '<button class="chat-pref-btn '+(picked?"chosen":"")+'" onclick="startOverseasChat(\''+country.id+'\',\''+factionId+'\')">'+
@@ -3603,7 +3603,7 @@ async function overseasAIReply(country,faction,history){
 }
 function localOverseasReply(country,faction,text){
  if(country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")){
-  if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "ここは通常のドイツ政府ではない。ナチス・ドイツの政権中枢だ。用件を簡潔に述べよ。我々の方針を変えるかどうかは、こちらが判断する。";
+  if(/こんにちは|初めまして|はじめまして|こんばんは/.test(text))return "ここは現代ドイツ政府ではない。ナチス・ドイツの政権中枢だ。友好的な外交を期待するな。用件と条件を述べよ。受け入れるかは我々が決める。";
   if(/同盟|協定|協力|手を組|連携/.test(text))return "同盟の提案か。条件と見返りを示せ。こちらに利がない約束を受け入れるつもりはない。";
   if(/戦争|攻め|侵攻|拡大|領土/.test(text))return "我々は周辺情勢を注視し、勢力圏を広げる方針を崩していない。周辺国も警戒を強めている。";
   return "回りくどい説明は不要だ。要求と条件を明確に示せ。こちらも独自の判断で動く。";
@@ -3665,7 +3665,7 @@ function openOverseasStats(){
  $("stats-body").innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px"><b>協力国 '+partners+'/'+OVERSEAS_GOAL+'</b><b>国際予算 '+S.overseas.funds+'億</b></div>'+
  '<table class="st"><thead><tr><th>国</th><th>関係</th><th>影響力</th><th>経済</th><th>状態</th></tr></thead><tbody>'+
  S.overseas.countries.slice().sort((a,b)=>Number(b.partner)-Number(a.partner)||b.relation-a.relation).map(c=>
-  '<tr><td>'+c.flag+' <b>'+esc(c.name)+'</b></td><td class="num">'+Math.round(c.relation)+'</td><td class="num">'+Math.round(c.influence)+'</td><td class="num">'+Math.round(c.economy)+'</td><td>'+(c.partner?"協定締結":"交渉中")+'</td></tr>'
+  '<tr><td>'+(c.historicalForm==="nazi-germany"?"⚠️":c.flag)+' <b>'+esc(overseasDisplayName(c))+'</b></td><td class="num">'+Math.round(c.relation)+'</td><td class="num">'+Math.round(c.influence)+'</td><td class="num">'+Math.round(c.economy)+'</td><td>'+(c.partner?"協定締結":"交渉中")+'</td></tr>'
  ).join("")+'</tbody></table><div class="dim" style="font-size:10.5px;margin-top:10px">世界18か国のうち12か国と協力協定を結ぶと海外編クリアです。</div>';
  openModal("m-stats");
 }
