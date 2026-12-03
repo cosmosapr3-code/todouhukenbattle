@@ -691,6 +691,94 @@ svg#map{
  #app.chat-hidden .stage>.panel:first-child{width:100%;min-height:280px}
 }
 
+
+/* ===== チャット欄の見切れ防止 ===== */
+#chat-panel{
+ box-sizing:border-box;
+ min-width:0;
+ width:100%;
+}
+#chat-panel .p-head{
+ min-width:0;
+ max-width:100%;
+ box-sizing:border-box;
+ flex-wrap:wrap;
+ white-space:normal;
+ row-gap:5px;
+}
+#chat-panel .p-head .grow{flex:1 1 12px}
+#chat-panel .chat-head{
+ box-sizing:border-box;
+ min-width:0;
+ max-width:100%;
+ width:100%;
+ height:auto;
+ min-height:0;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:6px;
+ overflow:visible;
+ padding:7px 10px;
+}
+#chat-panel .chat-head .sw{
+ flex:0 0 28px;
+ width:28px;
+ height:28px;
+}
+#chat-panel .chat-head .chat-identity{
+ flex:1 1 110px;
+ min-width:0;
+ max-width:100%;
+ overflow:visible;
+}
+#chat-panel .chat-head .chat-identity .nm,
+#chat-panel .chat-head .chat-identity .sub{
+ max-width:100%;
+ white-space:normal;
+ overflow:visible;
+ text-overflow:clip;
+ overflow-wrap:anywhere;
+ word-break:normal;
+}
+#chat-panel .chat-head .btn{
+ flex:0 1 auto;
+ min-width:0;
+ max-width:100%;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ line-height:1.35;
+}
+#chat-panel #chat-body{
+ box-sizing:border-box;
+ min-width:0;
+ max-width:100%;
+ width:100%;
+ overflow-x:hidden;
+ overflow-y:auto;
+}
+#chat-panel #chat-body .msg{
+ box-sizing:border-box;
+ min-width:0;
+ max-width:100%;
+ overflow-wrap:anywhere;
+ word-break:break-word;
+}
+#chat-panel .inputbar{
+ box-sizing:border-box;
+ min-width:0;
+ max-width:100%;
+ width:100%;
+}
+#chat-panel .inputbar input[type=text]{
+ min-width:0;
+ flex:1 1 0;
+ width:1%;
+}
+@media(max-width:760px){
+ #chat-panel{width:100%;max-width:100%;min-width:0}
+ #chat-panel .chat-head{width:100%}
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
