@@ -626,6 +626,50 @@ svg#map{
  .stage{padding-top:6px}
  .datebar{padding:1px 0 4px}
 }
+
+/* ===== チャット欄の表示切替と横書き・通常幅 ===== */
+#app .stage{
+ grid-template-columns:minmax(280px,304px) minmax(0,1fr) minmax(340px,360px);
+ gap:8px;
+}
+#chat-panel{min-width:0;width:auto}
+#chat-panel .p-head{white-space:nowrap;flex-wrap:nowrap;min-width:0}
+#chat-panel .chat-head{
+ min-width:0;flex-wrap:nowrap;gap:6px;overflow:hidden;
+}
+#chat-panel .chat-head .sw{flex:0 0 28px}
+#chat-panel .chat-head .chat-identity{
+ display:block;flex:1 1 0;min-width:80px;max-width:100%;
+ overflow:hidden;writing-mode:horizontal-tb;
+}
+#chat-panel .chat-head .chat-identity .nm,
+#chat-panel .chat-head .chat-identity .sub{
+ display:block;max-width:100%;white-space:nowrap;overflow:hidden;
+ text-overflow:ellipsis;word-break:keep-all;overflow-wrap:normal;
+ writing-mode:horizontal-tb;line-height:1.45;
+}
+#chat-panel .chat-head .btn{
+ flex:0 0 auto;white-space:nowrap;padding:5px 7px;font-size:10px;
+}
+.chat-toggle{white-space:nowrap;flex:0 0 auto}
+#app.chat-hidden .stage{grid-template-columns:minmax(280px,304px) minmax(0,1fr)}
+#app.chat-hidden #chat-panel{display:none!important}
+@media(max-width:1180px){
+ #app:not(.chat-hidden) .stage{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+ }
+ #app:not(.chat-hidden) .stage>aside.panel{grid-column:2;grid-row:2}
+ #app.chat-hidden .stage{
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(500px,68vh) minmax(235px,auto);
+ }
+ #app.chat-hidden .stage>.panel:first-child{grid-column:1;grid-row:2}
+}
+@media(max-width:760px){
+ #app.chat-hidden .stage{display:flex;flex-direction:column}
+ #app.chat-hidden .stage>aside.panel{display:none!important}
+ #app.chat-hidden .stage>.panel:first-child{width:100%;min-height:280px}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -645,6 +689,7 @@ svg#map{
       <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
       <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
       <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
+      <button class="btn header-action chat-toggle" id="chat-visibility-toggle" type="button" aria-controls="chat-panel" aria-expanded="true" onclick="toggleChatPanel()">💬 チャット非表示</button>
     </div>
   </header>
 
@@ -680,7 +725,7 @@ svg#map{
       <button class="worldbtn" onclick="openStats()">🗺 ワールド</button>
     </section>
 
-    <aside class="panel">
+    <aside class="panel" id="chat-panel">
       <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>各県とチャット<span class="grow"></span><span class="dim" id="ap-note"></span><button class="btn sm" onclick="openChatPicker()">県を選ぶ</button></div>
       <div class="chat-head" id="chat-head"></div>
       <div class="p-body" id="chat-body"></div>
@@ -3734,6 +3779,13 @@ function bindMapNavigation(svg){
  window.addEventListener("pointercancel",finish);
 }
 
+function toggleChatPanel(){
+ const app=$("app"),button=$("chat-visibility-toggle");
+ if(!app||!button)return;
+ const hidden=app.classList.toggle("chat-hidden");
+ button.textContent=hidden?"💬 チャット表示":"💬 チャット非表示";
+ button.setAttribute("aria-expanded",String(!hidden));
+}
 function renderAll(){
   if(!S) return;
   renderHeader(); renderTimeline(); renderMap(); renderChatHead(); renderChat(); renderAllianceGroupSummary();
