@@ -690,6 +690,66 @@ svg#map{
  #app.chat-hidden .stage>aside.panel{display:none!important}
  #app.chat-hidden .stage>.panel:first-child{width:100%;min-height:280px}
 }
+
+/* ===== 表示サイズ固定：チャット・日付・ターン欄は地図ズームの影響を受けない ===== */
+#app .stage{
+ min-width:0;
+ grid-template-columns:minmax(250px,280px) minmax(0,1fr) minmax(290px,320px);
+ gap:8px;
+}
+#chat-panel{
+ min-width:0;
+ width:100%;
+ max-width:320px;
+ justify-self:stretch;
+}
+#chat-panel .p-head{
+ min-height:38px;
+ padding:6px 8px;
+ font-size:11.5px;
+}
+#chat-panel .chat-head{
+ min-height:50px;
+ padding:7px 8px;
+ gap:6px;
+}
+#chat-panel .chat-head .chat-identity .nm{font-size:13px;line-height:1.4}
+#chat-panel .chat-head .chat-identity .sub{font-size:10px;line-height:1.4}
+#chat-panel .inputbar{padding:6px 8px;gap:6px}
+#chat-panel .inputbar input[type=text]{min-width:0;font-size:12px;padding:7px 10px}
+#chat-panel .send{width:34px;height:34px}
+#chat-panel .mic{width:28px;height:28px}
+#app .datebar{padding:2px 0 4px}
+#app .datebar .nb{width:26px;height:24px;font-size:10px}
+#app .datepill{padding:4px 14px;font-size:12px;letter-spacing:.05em}
+#app .end-inline{padding:6px 10px;min-width:82px;font-size:11px}
+@media (min-width:761px) and (max-width:1180px){
+ #app:not(.chat-hidden) .stage{
+  display:grid;
+  grid-template-columns:minmax(210px,25%) minmax(0,1fr) minmax(260px,29%);
+  grid-template-rows:minmax(0,1fr);
+  gap:7px;
+  overflow:visible;
+  padding:8px;
+ }
+ #app:not(.chat-hidden) .stage>.center,
+ #app:not(.chat-hidden) .stage>.panel:first-child,
+ #app:not(.chat-hidden) .stage>aside.panel{
+  grid-column:auto;
+  grid-row:auto;
+  min-width:0;
+  min-height:0;
+  margin:0;
+ }
+ #app:not(.chat-hidden) #chat-panel{max-width:100%}
+}
+@media (max-width:760px){
+ #app .stage{display:flex;flex-direction:column;overflow:visible}
+ #app #chat-panel{width:100%;max-width:none;min-height:350px}
+ #app .datebar{padding:2px 0 4px}
+ #app .datepill{padding:4px 14px;font-size:12px}
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -4838,7 +4898,7 @@ function saveSettings(){
 ==================================================================== */
 function focusChat(){
   const el=$("chat-input");
-  if(el){el.focus();el.scrollIntoView({block:"nearest",behavior:"smooth"});}
+  if(el){try{el.focus({preventScroll:true});}catch(_){el.focus();}}
 }
 function openSimulator(){openWorldStatus();}
 function setWorldDifficulty(key){
