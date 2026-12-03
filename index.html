@@ -1277,7 +1277,7 @@ function japanEmpireMissionStatus(){
 }
 function focusMissionCountry(countryId){
  const c=S?.overseas?.countries?.find(x=>x.id===String(countryId));if(!c)return;
- startOverseasChat(c.id,"central");
+ startOverseasChat(c.id,"central",false);
  requestAnimationFrame(()=>focusWorldCountry(c.id,2.45,760));
 }
 function updateJapanEmpireMission(events=[]){
@@ -4411,7 +4411,7 @@ function ensureOverseasChat(id,factionId="central"){
  }
  return S.chat[key];
 }
-function startOverseasChat(id,factionId="central"){
+function startOverseasChat(id,factionId="central",focusInput=true){
  ensureOverseasState();
  const country=S.overseas.countries.find(c=>c.id===String(id)&&overseasCountryAlive(c));if(!country)return;
  const faction=country.fragments.find(f=>f.id===country.id+"-"+String(factionId||"central"));if(!faction)return;
@@ -4422,7 +4422,7 @@ function startOverseasChat(id,factionId="central"){
   :country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")
   ?"ナチス独裁体制の政権中枢だ。周辺への拡張をすでに開始している。次の攻勢もためらわない。独裁と侵略の危機として周辺国の警戒が強まっている。"
   :"こんにちは。"+display+"の代表です。"+overseasFactionProfile(country,faction)+" 今日はどんな話をしましょうか？"});
- closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
+ closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();if(focusInput)focusChat();save();
 }
 function renderOverseasChatActions(country){
  const actions=$("overseas-chat-actions");if(!actions)return;
