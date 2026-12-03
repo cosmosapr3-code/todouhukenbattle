@@ -492,8 +492,9 @@ svg#map{max-height:100%;overflow:visible}
 #overseas-intro-body p{font-size:13px;line-height:1.9;color:#554936}
 .overseas-intro-stat{background:#f0e7d6;border:1px solid #d9c8a8;border-radius:9px;padding:10px;margin-top:12px;font-size:12px;color:#725a38;font-weight:700}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-geo@3/dist/d3-geo.min.js'"></script>
 </head>
 <body>
 <div id="app">
@@ -959,7 +960,7 @@ const HISTORIC_PEAK_NAMES={
 };
 const WORLD_MAP_LEGACY_IDS={"840":"usa","124":"canada","484":"mexico","076":"brazil","826":"uk","250":"france","276":"germany","643":"russia","818":"egypt","356":"india","156":"china","410":"south-korea","158":"taiwan","704":"vietnam","764":"thailand","608":"philippines","360":"indonesia","036":"australia","392":"japan"};
 const WORLD_MAP_NAME_JA={"United States of America":"アメリカ","United Kingdom":"イギリス","South Korea":"韓国","North Korea":"北朝鮮","Russia":"ロシア","China":"中国","Taiwan":"台湾","Czechia":"チェコ","Iran":"イラン","Côte d'Ivoire":"コートジボワール","Dem. Rep. Congo":"コンゴ民主共和国","Central African Rep.":"中央アフリカ共和国","S. Sudan":"南スーダン","Dominican Rep.":"ドミニカ共和国","Bosnia and Herz.":"ボスニア・ヘルツェゴビナ","eSwatini":"エスワティニ","Solomon Is.":"ソロモン諸島","Marshall Is.":"マーシャル諸島","N. Mariana Is.":"北マリアナ諸島","U.S. Virgin Is.":"米領バージン諸島","Br. Indian Ocean Ter.":"英領インド洋地域","Falkland Is.":"フォークランド諸島","Cayman Is.":"ケイマン諸島","British Virgin Is.":"英領バージン諸島","Turks and Caicos Is.":"タークス・カイコス諸島","Pitcairn Is.":"ピトケアン諸島","St. Vin. and Gren.":"セントビンセント・グレナディーン","St. Kitts and Nevis":"セントクリストファー・ネービス","São Tomé and Principe":"サントメ・プリンシペ","Micronesia":"ミクロネシア連邦"};
-let WORLD_MAP_FEATURES=[],WORLD_MAP_LOADING=null,WORLD_MAP_META_BY_NUM=new Map();
+let WORLD_MAP_FEATURES=[],WORLD_MAP_LOADING=null,WORLD_MAP_META_BY_NUM=new Map(),WORLD_MAP_LOAD_ERROR="";
 function makeOverseasFragments(base){
  const palette=Array.isArray(base.palette)?base.palette:[];
  return OVERSEAS_FACTION_BLUEPRINT.map((f,i)=>({
@@ -1018,29 +1019,58 @@ function overseasResolveMapColor(country,countries){
 }
 function loadWorldCountryMap(){
  if(WORLD_MAP_LOADING)return WORLD_MAP_LOADING;
+ WORLD_MAP_LOAD_ERROR="";
  WORLD_MAP_LOADING=(async()=>{
   try{
-   const tr=await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",{cache:"force-cache"});
-   if(!tr.ok)throw new Error("世界地図データ HTTP "+tr.status);
-   const topology=await tr.json();
-   if(!window.topojson?.feature||!window.d3?.geoNaturalEarth1)throw new Error("地図描画ライブラリを読み込めませんでした");
+   if(!window.topojson||typeof window.topojson.feature!=="function")throw new Error("TopoJSONライブラリを読み込めません");
+   if(!window.d3||typeof window.d3.geoNaturalEarth1!=="function"||typeof window.d3.geoPath!=="function")throw new Error("D3の地図ライブラリを読み込めません（d3-array / d3-geo）");
+   let topology=null,lastError=null;
+   const dataUrls=[
+    "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",
+    "https://unpkg.com/world-atlas@2/countries-50m.json"
+   ];
+   for(const url of dataUrls){
+    try{
+     const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)});
+     if(!response.ok)throw new Error("HTTP "+response.status);
+     topology=await response.json();
+     break;
+    }catch(error){lastError=error;console.warn("world atlas source failed:",url,error);}
+   }
+   if(!topology)throw new Error("世界地図データを取得できません: "+String(lastError?.message||lastError||"通信エラー"));
+   const countryObject=topology.objects?.countries;
+   if(!countryObject)throw new Error("世界地図データに国境情報がありません");
    let meta=[];
-   try{const mr=await fetch("https://restcountries.com/v3.1/all?fields=ccn3,translations,flag,population,name",{cache:"force-cache"});if(mr.ok)meta=await mr.json();}catch(e){console.warn("country translations unavailable",e);}
-   WORLD_MAP_META_BY_NUM=new Map((Array.isArray(meta)?meta:[]).map(m=>[String(m.ccn3||"").padStart(3,"0"),m]));
-   const features=topojson.feature(topology,topology.objects.countries).features.filter(x=>x.id!==undefined&&x.id!==null);
+   try{
+    const response=await fetch("https://restcountries.com/v3.1/all?fields=ccn3,translations,flag,population,name",{cache:"force-cache",signal:AbortSignal.timeout(6000)});
+    if(response.ok)meta=await response.json();
+   }catch(error){console.warn("country translations unavailable; use fallback names",error);}
+   WORLD_MAP_META_BY_NUM=new Map((Array.isArray(meta)?meta:[]).map(item=>[String(item.ccn3||"").padStart(3,"0"),item]));
+   const features=window.topojson.feature(topology,countryObject).features.filter(feature=>feature.id!==undefined&&feature.id!==null);
+   if(!features.length)throw new Error("世界地図データに国の形がありません");
    features.forEach(feature=>{
-    const code=String(feature.id).padStart(3,"0"),english=String(feature.properties?.name||"Unknown");
-    const metaItem=WORLD_MAP_META_BY_NUM.get(code),legacyId=WORLD_MAP_LEGACY_IDS[code],id=legacyId||"world-"+code;
-    let base=OVERSEAS_COUNTRY_DATA.find(x=>x.id===id);
-    const japanese=metaItem?.translations?.jpn?.common||WORLD_MAP_NAME_JA[english]||english;
+    const code=String(feature.id).padStart(3,"0");
+    const english=String(feature.properties?.name||"");
+    const metaItem=WORLD_MAP_META_BY_NUM.get(code);
+    const legacyId=WORLD_MAP_LEGACY_IDS[code];
+    const id=legacyId||"world-"+code;
+    let base=OVERSEAS_COUNTRY_DATA.find(country=>country.id===id);
+    const japanese=metaItem?.translations?.jpn?.common||WORLD_MAP_NAME_JA[english]||english||("国・地域 "+code);
     if(!base){
-     const seed=Number(code)||Array.from(english).reduce((n,ch)=>n+ch.charCodeAt(0),0),hue=(seed*137.508)%360;
-     const population=Number(metaItem?.population)||2500000,economy=clamp(Math.round(18+Math.log10(Math.max(1000,population))*8),35,112);
+     const seed=Number(code)||Array.from(japanese).reduce((n,ch)=>n+ch.charCodeAt(0),0);
+     const hue=(seed*137.508)%360;
+     const population=Number(metaItem?.population)||2500000;
+     const economy=clamp(Math.round(18+Math.log10(Math.max(1000,population))*8),35,112);
      const palette=[0,1,2].map(i=>"hsl("+Math.round((hue+i*31)%360)+" 42% "+(i===0?"53%":i===1?"61%":"47%")+")");
-     const centroid=d3.geoCentroid(feature);
-     base={id,name:japanese,aliases:[english,metaItem?.name?.official,metaItem?.cca3].filter(Boolean),flag:metaItem?.flag||"🌐",x:centroid[0],y:centroid[1],
-      mapNumericId:code,mapEnglishName:english,economy,relation:ri(12,48),profile:"国土・文化・産業の独自性を守りながら、周辺国や国内各勢力との関係を探っている。",
-      palette,historicPeakName:HISTORIC_PEAK_NAMES[id]||HISTORIC_PEAK_NAMES["world-"+code]||null,playerCountry:code==="392"};
+     const centroid=window.d3.geoCentroid(feature);
+     base={
+      id,name:japanese,aliases:[english,metaItem?.name?.official,metaItem?.cca3].filter(Boolean),
+      flag:metaItem?.flag||"🌐",x:centroid[0],y:centroid[1],mapNumericId:code,mapEnglishName:english,
+      economy,relation:ri(12,48),
+      profile:"国土・文化・産業の独自性を守りながら、周辺国や国内各勢力との関係を探っている。",
+      palette,historicPeakName:HISTORIC_PEAK_NAMES[id]||HISTORIC_PEAK_NAMES["world-"+code]||null,
+      playerCountry:code==="392"
+     };
      OVERSEAS_COUNTRY_DATA.push(base);
     }else{
      base.mapNumericId=code;base.mapEnglishName=english;
@@ -1050,12 +1080,30 @@ function loadWorldCountryMap(){
     }
    });
    WORLD_MAP_FEATURES=features;
-   if(S&&S.phase==="overseas"){ensureOverseasState();S.overseas.log.unshift({turn:S.overseas.turn,text:"世界地図データを読み込み、"+features.length+"の国・地域の輪郭を反映しました。"});renderAll();save();}
-   else if(S)ensureOverseasState();
+   WORLD_MAP_LOAD_ERROR="";
+   if(S&&S.phase==="overseas"){
+    ensureOverseasState();
+    S.overseas.log.unshift({turn:S.overseas.turn,text:"世界地図を読み込み、"+features.length+"か国・地域の輪郭を表示しました。"});
+    renderAll();save();
+   }else if(S){ensureOverseasState();}
    return true;
-  }catch(err){console.error("world map load failed",err);WORLD_MAP_LOADING=null;return false;}
+  }catch(error){
+   WORLD_MAP_LOAD_ERROR=String(error?.message||error||"世界地図の読み込みに失敗しました");
+   console.error("world map load failed:",error);
+   WORLD_MAP_LOADING=null;
+   if(S&&S.phase==="overseas"){
+    renderAll();
+    toast("世界地図を読み込めませんでした。地図をクリックすると再試行できます。");
+   }
+   return false;
+  }
  })();
  return WORLD_MAP_LOADING;
+}
+function retryWorldCountryMap(){
+ WORLD_MAP_LOAD_ERROR="";
+ WORLD_MAP_LOADING=null;
+ return loadWorldCountryMap();
 }
 function overseasFactionLabel(country,faction){
  if(!country||!faction)return "代表勢力";
