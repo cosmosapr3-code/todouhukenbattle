@@ -1044,6 +1044,7 @@ function ensureOverseasState(){
   turn:Math.max(1,Number(oldState.turn)||1),goal:OVERSEAS_GOAL,
   log:Array.isArray(oldState.log)?oldState.log:[],
   historicalEvents:Array.isArray(oldState.historicalEvents)?oldState.historicalEvents:[],
+  playerWars:Array.isArray(oldState.playerWars)?oldState.playerWars.filter(w=>w&&countries.some(country=>country.id===w.targetId)).map(w=>({...w,progress:clamp(Number(w.progress)||0,0,100),turns:Math.max(0,Number(w.turns)||0),active:w.active!==false})):[],
   worldWarTurns:Math.max(0,Number(oldState.worldWarTurns)||0),conquests:Math.max(0,Number(oldState.conquests)||0),completed:!!oldState.completed
  });
 }
@@ -1056,7 +1057,7 @@ function startOverseasPhase(){
   countries:OVERSEAS_COUNTRY_DATA.map(c=>Object.assign({},c,{influence:0,partner:false,fragments:makeOverseasFragments(c),
    military:Math.round(c.economy*1.18),stability:ri(24,48),historicalForm:null})),
   wars:makeOverseasWars(),funds:Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),
-  selected:"south-korea",selectedFaction:"central",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],worldWarTurns:0,conquests:0,completed:false,startedAtTurn:S.turn
+  selected:"south-korea",selectedFaction:"central",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],playerWars:[],worldWarTurns:0,conquests:0,completed:false,startedAtTurn:S.turn
  };
  ensureOverseasState();S.overseasAnnouncementPending=true;
  S.overseas.log.unshift({turn:S.turn,text:"日本統一を達成。世界18か国がそれぞれ3勢力に分裂し、国内紛争と18の国際戦線が続く世界編が始まった。"});
@@ -1084,6 +1085,8 @@ function findOverseasCountry(text){
 }
 function overseasOrderType(text){
  const t=String(text||"");
+ if(/攻めない|攻め込まない|侵攻しない|侵略しない|攻撃しない|開戦しない|宣戦しない/.test(t))return "diplomacy";
+ if(/攻め込|攻める|侵攻|侵略|宣戦|開戦|軍事行動|攻撃|占領|武力行使/.test(t))return "war";
  if(/同盟|協定|連携|手を組|協力関係|共同宣言|パートナー/.test(t))return "partner";
  if(/投資|援助|支援|資金協力|開発|寄付/.test(t))return "aid";
  if(/交易|貿易|取引|輸出|輸入|物流|市場/.test(t))return "trade";
@@ -1092,7 +1095,7 @@ function overseasOrderType(text){
 }
 function overseasOrderLabel(text){
  const c=findOverseasCountry(text),kind=overseasOrderType(text);
- return "海外外交・"+(c?overseasDisplayName(c)+"／":"")+({partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+ return (kind==="war"?"海外戦争・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
 }
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
@@ -1103,7 +1106,22 @@ function addOverseasAction(){
 }
 function applyOverseasOrder(action,events){
  const c=overseasCountry(action.countryId)||findOverseasCountry(action.text);if(!c)return;
- const kind=action.kind||overseasOrderType(action.text),cost=({partner:8,aid:28,trade:20,culture:14,diplomacy:10})[kind]||10;
+ const kind=action.kind||overseasOrderType(action.text);
+ if(kind==="war"){
+  S.overseas.playerWars=Array.isArray(S.overseas.playerWars)?S.overseas.playerWars:[];
+  const current=S.overseas.playerWars.find(w=>w.targetId===c.id&&w.active!==false);
+  if(current){events.push({cap:overseasDisplayName(c)+"とはすでに開戦中。進行度 "+Math.round(current.progress||0)+"%。"});return;}
+  const cost=42;
+  if(S.overseas.funds<cost){events.push({cap:overseasDisplayName(c)+"への開戦指示は予算不足で保留。"});return;}
+  S.overseas.funds-=cost;
+  S.overseas.playerWars.push({id:"player-war-"+c.id+"-"+S.overseas.turn,targetId:c.id,progress:0,turns:0,active:true,startedTurn:S.overseas.turn});
+  c.relation=clamp(c.relation-38,-100,100);c.stability=clamp(c.stability-4,0,100);
+  const body="日本側が"+overseasDisplayName(c)+"との開戦を宣言。次のターンから抽象的な戦況判定が進みます。";
+  const line=overseasDisplayName(c)+"："+body;
+  S.overseas.log.unshift({turn:S.overseas.turn,text:line});S.log.push({day:S.day,turn:S.turn,txt:esc(line)});
+  events.push({cap:line,body:body,e:"⚔"});return;
+ }
+ const cost=({partner:8,aid:28,trade:20,culture:14,diplomacy:10})[kind]||10;
  if(S.overseas.funds<cost){events.push({cap:c.name+"への提案は予算不足で保留。"});return;}
  S.overseas.funds-=cost;let rel=0,inf=0,body="";
  if(kind==="partner"){
@@ -1156,6 +1174,25 @@ function advanceOverseasWorldConflict(events){
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }else if(Math.random()<.48){
    const leading=w.front>=50?a:b,line=overseasDisplayName(a)+"・"+overseasDisplayName(b)+"間の戦線で"+overseasDisplayName(leading)+"側が攻勢を強め、前線が動いた。";
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+  }
+ });
+ (o.playerWars||[]).forEach(w=>{
+  if(!w||w.active===false)return;
+  const target=byId.get(w.targetId);if(!target){w.active=false;return;}
+  const difficultyScale=({easy:1.22,normal:1,hard:.91,veryhard:.82,nightmare:.74})[S.difficulty]||1;
+  const ownPower=Number(o.playerPower)||120;
+  const targetPower=Math.max(35,(Number(target.military)||Number(target.economy)||50)*.72);
+  const progressGain=clamp(7+(ownPower-targetPower)*.055+rnd(-2,3),2,15)*difficultyScale;
+  w.progress=clamp((Number(w.progress)||0)+progressGain,0,100);w.turns=(Number(w.turns)||0)+1;
+  target.stability=clamp(target.stability-rnd(.5,1.4),0,100);
+  target.economy=clamp(target.economy-rnd(.1,.35),0,150);
+  if(w.progress>=100){
+   w.active=false;w.completed=true;target.underJapaneseControl=true;o.conquests=(Number(o.conquests)||0)+1;
+   const line="日本側が"+overseasDisplayName(target)+"の主導権を掌握。戦況が決着し、統治状態が更新された。";
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳"});
+  }else if(Math.random()<.85){
+   const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }
  });
@@ -1226,14 +1263,14 @@ function renderOverseasTimeline(){
  const warRows=wars.slice(0,7).map(w=>{
   const a=o.countries.find(c=>c.id===w.leftId),b=o.countries.find(c=>c.id===w.rightId);
   return a&&b?'<div class="overseas-war-row"><b>'+esc(overseasDisplayName(a))+' × '+esc(overseasDisplayName(b))+'</b><span>前線 '+Math.round(w.front)+'% ／ '+w.rounds+'ターン</span></div>':"";
- }).join("");
+ }).join("")+(o.playerWars||[]).map(w=>{const target=o.countries.find(c=>c.id===w.targetId);return target?'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+(w.active===false?"主導権掌握":"進行度 "+Math.round(w.progress||0)+"%")+' ／ '+(w.turns||0)+'ターン</span></div>':"";}).join("");
  $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界18か国はそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
  '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
  '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
  '<div class="overseas-progress"><i style="width:'+Math.round(Math.min(OVERSEAS_GOAL,partners)/OVERSEAS_GOAL*100)+'%"></i></div>'+
  '<div class="overseas-war-summary"><b>⚔ 世界の戦況</b><div><strong>'+overseasFactionCount()+'</strong>勢力が分裂状態 ／ <strong>'+overseasActiveWarCount()+'</strong>戦線が継続中</div><small>'+(o.completed?'国際協力目標達成。':'目標：12か国との協力協定。')+' 目標達成後も戦争は続きます。</small></div>'+
  '<div class="ag-section-title">継続中の国際戦線</div><div class="overseas-war-list">'+warRows+'</div>'+
- '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>国名を地図で選んでから、右側のチャットで会話できます。各国の内戦や国際戦争は自動で進みます。</div>'+
+ '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>攻撃指示は外交会談ではなく開戦として登録され、以後のターンで抽象的な戦況が進みます。</div>'+
  '<div class="ag-section-title">このターンの指示</div>'+(acts?'<ul class="act-list">'+acts+'</ul>':'<div class="logitem">まだ指示がありません。下の入力欄に国名と行動を書いてください。</div>')+
  '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
@@ -1251,7 +1288,7 @@ function renderOverseasMap(svg){
  '<text class="world-map-label" x="110" y="70">北米</text><text class="world-map-label" x="210" y="478">南米</text><text class="world-map-label" x="378" y="130">欧州</text><text class="world-map-label" x="420" y="348">アフリカ</text><text class="world-map-label" x="575" y="190">アジア</text><text class="world-map-label" x="602" y="562">オセアニア</text>';
  S.overseas.countries.forEach(c=>{
   const selected=c.id===S.overseas.selected,fill=c.historicalForm?"#d7b1a5":(c.partner?"#c39a50":"#f6efe0");
-  const status=c.historicalForm?(c.historicalForm==="nazi-germany"?"独裁政権・拡張中":"歴史体制再興"):(c.partner?"協定済・内戦":"分裂内戦");
+  const status=c.underJapaneseControl?"日本側が主導権掌握":(c.historicalForm?(c.historicalForm==="nazi-germany"?"独裁政権・拡張中":"歴史体制再興"):(c.partner?"協定済・内戦":"分裂内戦"));
   const bars=(c.fragments||[]).slice(0,3).map((f,i)=>'<rect class="fragment-bar" x="'+(c.x-8+i*5.2)+'" y="'+(c.y+12)+'" width="4.8" height="3.5" rx="1" fill="'+f.color+'"/>').join("");
   out+='<g class="world-country '+(selected?"selected ":"")+(c.partner?"partner ":"")+(c.historicalForm?"historic":"")+'" data-country="'+c.id+'" tabindex="0" role="button" aria-label="'+esc(overseasDisplayName(c))+'">'+
    '<circle class="country-halo" cx="'+c.x+'" cy="'+c.y+'" r="'+(selected?27:23)+'"/>'+
@@ -1641,7 +1678,7 @@ function ensureAllianceGroups(){
  S.allianceGroups=S.allianceGroups.filter(g=>g&&typeof g==="object"&&typeof g.name==="string")
   .map(g=>({id:String(g.id||("ag_"+Math.random().toString(36).slice(2))),name:String(g.name).trim().slice(0,24),
     members:Array.isArray(g.members)?[...new Set(g.members.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<47))]:[],
-    overseasMembers:Array.isArray(g.overseasMembers)?[...new Set(g.overseasMembers.map(String).filter(k=>/^[a-z-]+:(central|autonomy|regional)$/.test(k)))]:[],
+    overseasMembers:Array.isArray(g.overseasMembers)?[...new Set(g.overseasMembers.map(String).filter(k=>/^[a-z-]+:(central|autonomy|regional|all)$/.test(k)))]:[],
     meetings:Array.isArray(g.meetings)?g.meetings.slice(-6):[],
     meetingBusy:!!g.meetingBusy,
     createdTurn:Number.isFinite(g.createdTurn)?g.createdTurn:S.turn}));
@@ -1686,10 +1723,15 @@ function renderAllianceGroupManager(){
     ' onchange="toggleAllianceGroupMember(\''+esc(current.id)+'\','+p.id+',this.checked)"><span>'+esc(p.name)+
     '<small>'+esc(status)+'</small></span></label>';
   }).join("");
-  const foreignAvailable=S.phase==="overseas"?(S.overseas.countries||[]).flatMap(c=>c.fragments.map(f=>({country:c,faction:f,key:overseasFactionKey(c.id,f.id)})).filter(x=>x.faction.alliedWithPlayer||foreignKeys.has(x.key))):[];
+  const foreignAvailable=S.phase==="overseas"?(S.overseas.countries||[]).flatMap(country=>{
+   const entries=[];
+   if(country.partner)entries.push({country,faction:null,key:country.id+":all",whole:true});
+   country.fragments.forEach(f=>{const key=overseasFactionKey(country.id,f.id);if(f.alliedWithPlayer||foreignKeys.has(key))entries.push({country,faction:f,key,whole:false});});
+   return entries;
+  }):[];
   const foreignHtml=foreignAvailable.map(x=>'<label class="ag-member"><input type="checkbox" '+(foreignKeys.has(x.key)?"checked":"")+
    ' onchange="toggleAllianceGroupOverseasMember(\''+esc(current.id)+'\',\''+esc(x.key)+'\',this.checked)"><span>'+
-   esc(overseasFactionDisplayName(x.country,x.faction))+'<small>海外同盟勢力・勢力 '+Math.round(x.faction.control)+'%</small></span></label>').join("");
+   (x.whole?esc(x.country.flag+" "+x.country.name+"（国全体）"):esc(overseasFactionDisplayName(x.country,x.faction)))+'<small>'+(x.whole?"国単位の協力関係・3勢力すべてを会議に登録":"個別に同盟した海外勢力・勢力 "+Math.round(x.faction.control)+"%")+'</small></span></label>').join("");
   editor='<div class="ag-rename-row"><input id="alliance-group-rename" maxlength="24" value="'+esc(current.name)+'" aria-label="グループ名">'+
    '<button class="btn sm" onclick="renameAllianceGroup()">名前を変更</button></div>'+
    '<div class="ag-section-title">参加させる自領・同盟国の都道府県</div>'+
@@ -1760,14 +1802,19 @@ function toggleAllianceGroupMember(groupId,prefectureId,checked){
 }
 function toggleAllianceGroupOverseasMember(groupId,memberKey,checked){
  const group=ensureAllianceGroups().find(g=>g.id===String(groupId)),key=String(memberKey||"");
- if(!group||!/^[a-z-]+:(central|autonomy|regional)$/.test(key))return;
+ if(!group||!/^[a-z-]+:(central|autonomy|regional|all)$/.test(key))return;
  if(S.phase==="overseas")ensureOverseasState();
  const parts=key.split(":"),country=S.overseas?.countries?.find(c=>c.id===parts[0]);
- const faction=country?.fragments?.find(f=>f.id===country.id+"-"+parts[1]);
+ const faction=parts[1]==="all"?null:country?.fragments?.find(f=>f.id===country.id+"-"+parts[1]);
  group.overseasMembers=Array.isArray(group.overseasMembers)?group.overseasMembers:[];
  const has=group.overseasMembers.includes(key);
  if(checked&&!has){
-  if(!faction?.alliedWithPlayer){toast("先にこの海外勢力と同盟を結んでください。");renderAllianceGroupManager();return;}
+  if(parts[1]==="all"){
+   if(!country?.partner){toast("国全体の協力協定が必要です。");renderAllianceGroupManager();return;}
+   group.overseasMembers=group.overseasMembers.filter(x=>!x.startsWith(parts[0]+":"));
+  }else if(!faction?.alliedWithPlayer&&!country?.partner){
+   toast("先にこの海外勢力、または国全体と協力関係を結んでください。");renderAllianceGroupManager();return;
+  }
   group.overseasMembers.push(key);
  }else if(!checked&&has)group.overseasMembers=group.overseasMembers.filter(x=>x!==key);
  save();renderAll();renderAllianceGroupManager();
@@ -1964,7 +2011,8 @@ async function resumeAllianceGroupMeeting(groupId,meetingId){
 async function startAllianceGroupMeeting(groupId){
  const group=ensureAllianceGroups().find(g=>g.id===String(groupId));
  if(!group||group.meetingBusy)return;
- const members=[...new Set([...group.members.map(Number).filter(id=>Number.isInteger(id)&&id>=0&&id<47),...(group.overseasMembers||[]).map(overseasFactionMeetingId)])];
+ const overseasIds=(group.overseasMembers||[]).flatMap(key=>key.endsWith(":all")?["central","autonomy","regional"].map(part=>overseasFactionMeetingId(key.split(":")[0]+":"+part)):[overseasFactionMeetingId(key)]);
+ const members=[...new Set([...group.members.map(Number).filter(id=>Number.isInteger(id)&&id>=0&&id<47),...overseasIds])];
  if(!members.length){toast("このグループには参加勢力がありません。");return;}
  const topic=String($("alliance-meeting-topic")?.value||"").trim().slice(0,500)||group.name+"の今後の協力方針";
  const meeting={id:"agm_"+Date.now().toString(36),turn:S.turn,day:S.day,topic,status:"running",expectedMembers:members.slice(),speeches:[],startedAt:Date.now()};
