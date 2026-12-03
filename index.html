@@ -460,6 +460,10 @@ svg#map{max-height:100%;overflow:visible}
 .world-land{fill:#c7d6c4;stroke:#93a99c;stroke-width:1.8;stroke-linejoin:round;opacity:.92}
 .world-map-label{font-size:13px;fill:#82938a;text-anchor:middle;letter-spacing:.15em;pointer-events:none}
 .world-country{cursor:pointer;outline:none}
+.world-country .world-country-shape{stroke:#73877e;stroke-width:.75;stroke-linejoin:round;vector-effect:non-scaling-stroke;transition:fill 1.8s ease,stroke 1.2s ease,opacity 1.2s ease}
+.world-country.selected .world-country-shape{stroke:#fff2b5;stroke-width:2.2}
+.world-country.eliminated{cursor:default}
+.world-country .world-country-label{font-size:8px;fill:#253a33;text-anchor:middle;paint-order:stroke;stroke:#f1f4e9;stroke-width:2px;stroke-linejoin:round;pointer-events:none;font-weight:700}
 .world-country .country-halo{fill:rgba(255,255,255,.08);stroke:transparent;stroke-width:2}
 .world-country.selected .country-halo{fill:rgba(206,164,91,.22);stroke:#a77c3c}
 .world-country .country-dot{stroke:#617b79;stroke-width:1.5;filter:drop-shadow(0 2px 2px rgba(53,69,62,.2))}
@@ -488,6 +492,8 @@ svg#map{max-height:100%;overflow:visible}
 #overseas-intro-body p{font-size:13px;line-height:1.9;color:#554936}
 .overseas-intro-stat{background:#f0e7d6;border:1px solid #d9c8a8;border-radius:9px;padding:10px;margin-top:12px;font-size:12px;color:#725a38;font-weight:700}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 </head>
 <body>
 <div id="app">
@@ -941,10 +947,23 @@ const OVERSEAS_HISTORIC_FORMS=[
  {id:"qing",countryId:"china",title:"大清帝国（再興）",mapLabel:"大清帝国",militaryBoost:1.62,economyBoost:13,description:"清朝の最大勢力期をモデルに再興する架空イベント。"},
  {id:"maurya",countryId:"india",title:"マウリヤ帝国（再興）",mapLabel:"マウリヤ朝",militaryBoost:1.5,economyBoost:11,description:"マウリヤ朝の最盛期をモデルに再興する架空イベント。"}
 ];
-const HISTORIC_REVIVAL_CHANCE={easy:.008,normal:.025,hard:.05,veryhard:.085,nightmare:.12};
+const HISTORIC_REVIVAL_CHANCE={easy:.0006,normal:.0011,hard:.0018,veryhard:.0026,nightmare:.0035};
+const HISTORIC_MANUAL_CHANCE={easy:.55,normal:.66,hard:.76,veryhard:.87,nightmare:.96};
+const HISTORIC_PEAK_NAMES={
+ usa:"アメリカ合衆国（冷戦期の超大国）",canada:"カナダ自治領（大英帝国圏の最盛期）",mexico:"アステカ帝国（メシカ）",brazil:"ブラジル帝国",egypt:"古代エジプト新王国",
+ "south-korea":"朝鮮王朝（最盛期）",taiwan:"東寧王国（鄭氏政権）",vietnam:"大越（黎朝最盛期）",thailand:"アユタヤ王朝",philippines:"スールー王国",indonesia:"マジャパヒト王国",
+ australia:"オーストラリア連邦（近代最盛期）",japan:"大日本帝国（近代最盛期）",
+ "world-004":"ドゥッラーニー帝国","world-008":"アルバニア王国","world-012":"ヌミディア王国","world-031":"シルヴァン朝","world-050":"ベンガル・スルターン朝","world-056":"ブルゴーニュ公国",
+ "world-068":"ティワナク文化圏","world-070":"ボスニア王国","world-072":"ツワナ諸王国","world-100":"第一次ブルガリア帝国","world-116":"クメール帝国","world-120":"バムン王国","world-140":"中央アフリカ帝国","world-148":"カネム・ボルヌ帝国","world-152":"チリ共和国（硝石景気期）","world-170":"大コロンビア","world-178":"コンゴ王国","world-188":"クロアチア王国","world-191":"ボヘミア王国",
+ "world-208":"デンマーク＝ノルウェー","world-231":"エチオピア帝国","world-232":"アクスム王国","world-233":"リヴォニア連盟","world-246":"スウェーデン帝国","world-250":"フランス帝国","world-276":"ドイツ帝国","world-300":"マケドニア王国","world-320":"マヤ文明（古典期）","world-348":"ハンガリー王国","world-356":"マウリヤ帝国","world-360":"マジャパヒト王国","world-364":"アケメネス朝ペルシア","world-368":"アッバース朝カリフ国","world-372":"アイルランド王国","world-376":"古代イスラエル王国","world-380":"ローマ帝国","world-392":"大日本帝国","world-398":"カザフ・ハン国","world-400":"ナバテア王国","world-404":"ブガンダ王国","world-410":"朝鮮王朝","world-414":"ディルムン文明","world-418":"ラーンサーン王国","world-422":"フェニキア都市国家","world-426":"バソト王国","world-434":"キレナイカ王国","world-440":"リトアニア大公国","world-450":"メリナ王国","world-458":"マラッカ王国","world-466":"マリ帝国","world-470":"マルタ騎士団領","world-478":"ガーナ帝国","world-484":"アステカ帝国","world-496":"モンゴル帝国","world-504":"ムラービト朝","world-508":"ガザ帝国","world-516":"ヘレロ王国","world-524":"ゴルカ王国","world-528":"オランダ帝国","world-554":"マオリ諸王国","world-562":"ソンガイ帝国","world-566":"ソコト帝国","world-578":"ノルウェー王国（ヴァイキング期）","world-586":"ムガル帝国","world-600":"パラグアイ共和国（最盛期）","world-604":"インカ帝国","world-616":"ポーランド・リトアニア共和国","world-620":"ポルトガル帝国","world-634":"ディルムン文明","world-643":"ソビエト連邦","world-646":"ルワンダ王国","world-682":"第一次サウード王国","world-686":"ジョロフ王国","world-688":"セルビア帝国","world-702":"シンガプーラ王国","world-704":"大越","world-706":"アジュラーン・スルタン国","world-710":"ズールー王国","world-716":"グレート・ジンバブエ王国","world-724":"スペイン帝国","world-728":"クシュ王国","world-740":"アヌラーダプラ王国","world-752":"スウェーデン帝国","world-760":"ウマイヤ朝カリフ国","world-764":"アユタヤ王朝","world-776":"トンガ帝国","world-788":"カルタゴ帝国","world-792":"オスマン帝国","world-795":"セルジューク帝国","world-800":"ブガンダ王国","world-804":"キエフ大公国","world-826":"大英帝国","world-840":"アメリカ合衆国（冷戦期の超大国）","world-860":"ティムール朝","world-862":"大コロンビア","world-887":"ヒムヤル王国","world-894":"マラヴィ王国"
+};
+const WORLD_MAP_LEGACY_IDS={"840":"usa","124":"canada","484":"mexico","076":"brazil","826":"uk","250":"france","276":"germany","643":"russia","818":"egypt","356":"india","156":"china","410":"south-korea","158":"taiwan","704":"vietnam","764":"thailand","608":"philippines","360":"indonesia","036":"australia","392":"japan"};
+const WORLD_MAP_NAME_JA={"United States of America":"アメリカ","United Kingdom":"イギリス","South Korea":"韓国","North Korea":"北朝鮮","Russia":"ロシア","China":"中国","Taiwan":"台湾","Czechia":"チェコ","Iran":"イラン","Côte d'Ivoire":"コートジボワール","Dem. Rep. Congo":"コンゴ民主共和国","Central African Rep.":"中央アフリカ共和国","S. Sudan":"南スーダン","Dominican Rep.":"ドミニカ共和国","Bosnia and Herz.":"ボスニア・ヘルツェゴビナ","eSwatini":"エスワティニ","Solomon Is.":"ソロモン諸島","Marshall Is.":"マーシャル諸島","N. Mariana Is.":"北マリアナ諸島","U.S. Virgin Is.":"米領バージン諸島","Br. Indian Ocean Ter.":"英領インド洋地域","Falkland Is.":"フォークランド諸島","Cayman Is.":"ケイマン諸島","British Virgin Is.":"英領バージン諸島","Turks and Caicos Is.":"タークス・カイコス諸島","Pitcairn Is.":"ピトケアン諸島","St. Vin. and Gren.":"セントビンセント・グレナディーン","St. Kitts and Nevis":"セントクリストファー・ネービス","São Tomé and Principe":"サントメ・プリンシペ","Micronesia":"ミクロネシア連邦"};
+let WORLD_MAP_FEATURES=[],WORLD_MAP_LOADING=null,WORLD_MAP_META_BY_NUM=new Map();
 function makeOverseasFragments(base){
+ const palette=Array.isArray(base.palette)?base.palette:[];
  return OVERSEAS_FACTION_BLUEPRINT.map((f,i)=>({
-  id:base.id+"-"+f.id,name:f.name,color:f.color,control:f.control,aggression:f.aggression,profile:f.profile,
+  id:base.id+"-"+f.id,name:f.name,color:palette[i]||f.color,control:f.control,aggression:f.aggression,profile:f.profile,
   relationship:clamp((Number(base.relation)||30)+(i===1?5:-i*4)+ri(-3,5),-100,100),
   alliedWithPlayer:false,
   strength:Math.max(12,Math.round((Number(base.economy)||50)*(.48-i*.035)))
@@ -970,14 +989,73 @@ function makeOverseasWars(){
   id:"world-front-"+i,leftId:pair[0],rightId:pair[1],front:50,rounds:0,intensity:ri(58,92),captures:0,lastWinner:null,active:true
  }));
 }
+function overseasHistoricFormFor(country){
+ if(!country)return null;
+ const fixed=OVERSEAS_HISTORIC_FORMS.find(x=>x.countryId===country.id);
+ if(fixed)return fixed;
+ const title=HISTORIC_PEAK_NAMES[country.id]||country.historicPeakName||((country.name||"国家")+"（歴史的最盛期体制）");
+ return {id:"peak-"+country.id,countryId:country.id,title:title,mapLabel:title.replace(/（.*$/, ""),militaryBoost:1.48,economyBoost:10,description:(country.name||"この国")+"の歴史上の勢力拡大期をモデルにした架空の再興イベント。"};
+}
 function overseasDisplayName(country){
  if(!country)return "各国";
- const form=OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm);
+ const form=country.historicalForm?(OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm)||(overseasHistoricFormFor(country)?.id===country.historicalForm?overseasHistoricFormFor(country):null)):null;
  return form?form.title:country.name;
 }
 function overseasMapName(country){
- const form=OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm);
- return form?form.mapLabel:country.name;
+ const form=country?.historicalForm?(OVERSEAS_HISTORIC_FORMS.find(x=>x.id===country.historicalForm)||(overseasHistoricFormFor(country)?.id===country.historicalForm?overseasHistoricFormFor(country):null)):null;
+ return form?form.mapLabel:country?.name||"";
+}
+function overseasCountryAlive(country){return !!country&&!country.eliminated&&!country.playerCountry;}
+function overseasCountryMapColor(country){
+ if(!country||country.playerCountry||country.annexedBy==="japan")return "#b4553f";
+ const faction=(country.fragments||[]).slice().sort((a,b)=>(b.control||0)-(a.control||0))[0];
+ return faction?.color||"#8c9e8e";
+}
+function overseasResolveMapColor(country,countries){
+ let c=country,seen=new Set();
+ while(c&&c.annexedBy&&c.annexedBy!=="japan"&&!seen.has(c.id)){seen.add(c.id);c=countries.find(x=>x.id===c.annexedBy);}
+ return c?.playerCountry?"#b4553f":overseasCountryMapColor(c||country);
+}
+function loadWorldCountryMap(){
+ if(WORLD_MAP_LOADING)return WORLD_MAP_LOADING;
+ WORLD_MAP_LOADING=(async()=>{
+  try{
+   const tr=await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",{cache:"force-cache"});
+   if(!tr.ok)throw new Error("世界地図データ HTTP "+tr.status);
+   const topology=await tr.json();
+   if(!window.topojson?.feature||!window.d3?.geoNaturalEarth1)throw new Error("地図描画ライブラリを読み込めませんでした");
+   let meta=[];
+   try{const mr=await fetch("https://restcountries.com/v3.1/all?fields=ccn3,translations,flag,population,name",{cache:"force-cache"});if(mr.ok)meta=await mr.json();}catch(e){console.warn("country translations unavailable",e);}
+   WORLD_MAP_META_BY_NUM=new Map((Array.isArray(meta)?meta:[]).map(m=>[String(m.ccn3||"").padStart(3,"0"),m]));
+   const features=topojson.feature(topology,topology.objects.countries).features.filter(x=>x.id!==undefined&&x.id!==null);
+   features.forEach(feature=>{
+    const code=String(feature.id).padStart(3,"0"),english=String(feature.properties?.name||"Unknown");
+    const metaItem=WORLD_MAP_META_BY_NUM.get(code),legacyId=WORLD_MAP_LEGACY_IDS[code],id=legacyId||"world-"+code;
+    let base=OVERSEAS_COUNTRY_DATA.find(x=>x.id===id);
+    const japanese=metaItem?.translations?.jpn?.common||WORLD_MAP_NAME_JA[english]||english;
+    if(!base){
+     const seed=Number(code)||Array.from(english).reduce((n,ch)=>n+ch.charCodeAt(0),0),hue=(seed*137.508)%360;
+     const population=Number(metaItem?.population)||2500000,economy=clamp(Math.round(18+Math.log10(Math.max(1000,population))*8),35,112);
+     const palette=[0,1,2].map(i=>"hsl("+Math.round((hue+i*31)%360)+" 42% "+(i===0?"53%":i===1?"61%":"47%")+")");
+     const centroid=d3.geoCentroid(feature);
+     base={id,name:japanese,aliases:[english,metaItem?.name?.official,metaItem?.cca3].filter(Boolean),flag:metaItem?.flag||"🌐",x:centroid[0],y:centroid[1],
+      mapNumericId:code,mapEnglishName:english,economy,relation:ri(12,48),profile:"国土・文化・産業の独自性を守りながら、周辺国や国内各勢力との関係を探っている。",
+      palette,historicPeakName:HISTORIC_PEAK_NAMES[id]||HISTORIC_PEAK_NAMES["world-"+code]||null,playerCountry:code==="392"};
+     OVERSEAS_COUNTRY_DATA.push(base);
+    }else{
+     base.mapNumericId=code;base.mapEnglishName=english;
+     if(!base.aliases.includes(english))base.aliases=base.aliases.concat(english);
+     if(metaItem?.flag)base.flag=metaItem.flag;
+     base.playerCountry=code==="392";
+    }
+   });
+   WORLD_MAP_FEATURES=features;
+   if(S&&S.phase==="overseas"){ensureOverseasState();S.overseas.log.unshift({turn:S.overseas.turn,text:"世界地図データを読み込み、"+features.length+"の国・地域の輪郭を反映しました。"});renderAll();save();}
+   else if(S)ensureOverseasState();
+   return true;
+  }catch(err){console.error("world map load failed",err);WORLD_MAP_LOADING=null;return false;}
+ })();
+ return WORLD_MAP_LOADING;
 }
 function overseasFactionLabel(country,faction){
  if(!country||!faction)return "代表勢力";
@@ -1010,7 +1088,8 @@ function overseasAggressionScore(country){
  return base*difficulty*historic;
 }
 function overseasActiveWarCount(){return (S?.overseas?.wars||[]).filter(w=>w&&w.active!==false).length;}
-function overseasFactionCount(){return (S?.overseas?.countries||[]).reduce((n,c)=>n+(Array.isArray(c.fragments)?c.fragments.length:3),0);}
+function overseasFactionCount(){return (S?.overseas?.countries||[]).reduce((n,c)=>n+(overseasCountryAlive(c)?(Array.isArray(c.fragments)?c.fragments.length:3):0),0);}
+function overseasLivingCountryCount(){return (S?.overseas?.countries||[]).filter(overseasCountryAlive).length;}
 function ensureOverseasState(){
  if(!S)return;
  const old=S.overseas&&Array.isArray(S.overseas.countries)?S.overseas.countries:[],byId={};
@@ -1025,22 +1104,26 @@ function ensureOverseasState(){
    military:clamp(Number.isFinite(Number(p.military))?Number(p.military):base.economy*1.18,10,600),
    stability:clamp(Number.isFinite(Number(p.stability))?Number(p.stability):ri(24,48),0,100),
    fragments:normalizeOverseasFragments(p.fragments,base),
-   historicalForm:OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)?p.historicalForm:null,
+   mapNumericId:base.mapNumericId||p.mapNumericId||null,mapEnglishName:base.mapEnglishName||p.mapEnglishName||"",
+   playerCountry:!!base.playerCountry||!!p.playerCountry,
+   occupationPercent:clamp(Number(p.occupationPercent)||0,0,100),capturePreviousPercent:clamp(Number(p.capturePreviousPercent)||0,0,100),
+   occupiedBy:String(p.occupiedBy||""),annexedBy:String(p.annexedBy||""),eliminated:!!p.eliminated,
+   historicalForm:(p.historicalForm&&(OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)||p.historicalForm==="peak-"+base.id))?p.historicalForm:null,
    partner:!!p.partner
   });
  });
  const oldState=S.overseas||{},knownWars=Array.isArray(oldState.wars)?oldState.wars:[];
  const wars=makeOverseasWars().map(base=>{
   const oldWar=knownWars.find(w=>w&&(w.id===base.id||(w.leftId===base.leftId&&w.rightId===base.rightId)||(w.leftId===base.rightId&&w.rightId===base.leftId)));
-  return Object.assign({},base,oldWar||{},{id:base.id,leftId:base.leftId,rightId:base.rightId,active:true,
+  return Object.assign({},base,oldWar||{},{id:base.id,leftId:base.leftId,rightId:base.rightId,active:oldWar?.active!==false,
    front:clamp(Number.isFinite(Number(oldWar?.front))?Number(oldWar.front):50,5,95),
    rounds:Math.max(0,Number(oldWar?.rounds)||0)});
  });
  S.overseas=Object.assign({},oldState,{
   countries:countries,wars:wars,
   funds:Number.isFinite(Number(oldState.funds))?Math.max(0,Number(oldState.funds)):Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),
-  selected:countries.some(c=>c.id===oldState.selected)?oldState.selected:"south-korea",
-  selectedFaction:countries.find(c=>c.id===oldState.selected)?.fragments?.some(f=>f.id.endsWith("-"+oldState.selectedFaction))?oldState.selectedFaction:"central",
+  selected:(countries.find(c=>c.id===oldState.selected&&overseasCountryAlive(c))||countries.find(overseasCountryAlive)||{}).id||"south-korea",
+  selectedFaction:countries.find(c=>c.id===oldState.selected&&overseasCountryAlive(c))?.fragments?.some(f=>f.id.endsWith("-"+oldState.selectedFaction))?oldState.selectedFaction:"central",
   turn:Math.max(1,Number(oldState.turn)||1),goal:OVERSEAS_GOAL,
   log:Array.isArray(oldState.log)?oldState.log:[],
   historicalEvents:Array.isArray(oldState.historicalEvents)?oldState.historicalEvents:[],
@@ -1049,9 +1132,10 @@ function ensureOverseasState(){
  });
 }
 function overseasCountry(id){ensureOverseasState();return S&&S.overseas.countries.find(c=>c.id===String(id))||null;}
-function overseasPartners(){ensureOverseasState();return S.overseas.countries.filter(c=>c.partner);}
+function overseasPartners(){ensureOverseasState();return S.overseas.countries.filter(c=>overseasCountryAlive(c)&&c.partner);}
 function startOverseasPhase(){
  if(!S||S.phase==="overseas")return;
+ if(!WORLD_MAP_FEATURES.length)loadWorldCountryMap();
  S.phase="overseas";S.over=null;S.actions=[];S.ap=3;
  S.overseas={
   countries:OVERSEAS_COUNTRY_DATA.map(c=>Object.assign({},c,{influence:0,partner:false,fragments:makeOverseasFragments(c),
@@ -1077,16 +1161,18 @@ function showOverseasIntro(){
 function findOverseasCountry(text){
  if(!S||S.phase!=="overseas")return null;
  const clean=String(text||"").replace(/[　\s]/g,"");
- for(const c of S.overseas.countries.slice().sort((a,b)=>b.name.length-a.name.length)){
-  const historic=OVERSEAS_HISTORIC_FORMS.filter(f=>f.countryId===c.id).map(f=>f.title);
-  if([c.name].concat(c.aliases||[],historic).some(n=>n&&clean.includes(String(n).replace(/[　\s]/g,""))))return c;
+ for(const c of S.overseas.countries.filter(overseasCountryAlive).slice().sort((a,b)=>String(b.name).length-String(a.name).length)){
+  const form=overseasHistoricFormFor(c),historic=OVERSEAS_HISTORIC_FORMS.filter(f=>f.countryId===c.id).map(f=>f.title);
+  const extras=c.id==="russia"?["ソ連","ソビエト連邦"]:c.id==="uk"?["大英帝国"]:c.id==="germany"?["ナチス・ドイツ","ドイツ帝国"]:[];
+  if([c.name].concat(c.aliases||[],historic,form?.title||[],extras).filter(Boolean).some(n=>clean.includes(String(n).replace(/[　\s]/g,""))))return c;
  }
- return overseasCountry(S.overseas.selected);
+ return S.overseas.countries.find(c=>c.id===S.overseas.selected&&overseasCountryAlive(c))||null;
 }
 function overseasOrderType(text){
  const t=String(text||"");
  if(/攻めない|攻め込まない|侵攻しない|侵略しない|攻撃しない|開戦しない|宣戦しない/.test(t))return "diplomacy";
  if(/攻め込|攻める|侵攻|侵略|宣戦|開戦|軍事行動|攻撃|占領|武力行使/.test(t))return "war";
+ if(/最盛期|歴史体制|歴史国家|帝国に戻|王国に戻|王朝に戻|時代に戻|復活|再興|復古|ソ連に|大英帝国に/.test(t))return "historic";
  if(/同盟|協定|連携|手を組|協力関係|共同宣言|パートナー/.test(t))return "partner";
  if(/投資|援助|支援|資金協力|開発|寄付/.test(t))return "aid";
  if(/交易|貿易|取引|輸出|輸入|物流|市場/.test(t))return "trade";
@@ -1095,7 +1181,7 @@ function overseasOrderType(text){
 }
 function overseasOrderLabel(text){
  const c=findOverseasCountry(text),kind=overseasOrderType(text);
- return (kind==="war"?"海外戦争・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+ return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
 }
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
@@ -1105,8 +1191,18 @@ function addOverseasAction(){
  S.ap--;inp.value="";toast(c.name+"への指示を準備しました。");renderAll();save();
 }
 function applyOverseasOrder(action,events){
- const c=overseasCountry(action.countryId)||findOverseasCountry(action.text);if(!c)return;
+ const c=overseasCountry(action.countryId)||findOverseasCountry(action.text);if(!overseasCountryAlive(c))return;
  const kind=action.kind||overseasOrderType(action.text);
+ if(kind==="historic"){
+  const form=overseasHistoricFormFor(c);
+  if(c.historicalForm){events.push({cap:overseasDisplayName(c)+"はすでに歴史上の最盛期体制になっています。"});return;}
+  const cost=25,prob=HISTORIC_MANUAL_CHANCE[S.difficulty]??HISTORIC_MANUAL_CHANCE.normal;
+  if(S.overseas.funds<cost){events.push({cap:c.name+"の歴史体制変更は予算不足で保留。"});return;}
+  S.overseas.funds-=cost;
+  if(Math.random()<prob)applyOverseasHistoricalPower(c,form,events,"指示");
+  else{const line=c.name+"の最盛期体制への変更は今回は成立しなかった（成功率 "+Math.round(prob*100)+"%）。";S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"📜"});}
+  return;
+ }
  if(kind==="war"){
   S.overseas.playerWars=Array.isArray(S.overseas.playerWars)?S.overseas.playerWars:[];
   const current=S.overseas.playerWars.find(w=>w.targetId===c.id&&w.active!==false);
@@ -1139,6 +1235,7 @@ function applyOverseasOrder(action,events){
 function advanceOverseasWorldConflict(events){
  const o=S.overseas,wars=o.wars||[],byId=new Map(o.countries.map(c=>[c.id,c]));
  o.countries.forEach(c=>{
+  if(!overseasCountryAlive(c))return;
   const f=c.fragments||[];if(f.length<3)return;
   const ranked=f.slice().sort((a,b)=>(b.strength*b.aggression)-(a.strength*a.aggression));
   const winner=Math.random()<.76?ranked[0]:pick(ranked.slice(0,2));
@@ -1156,7 +1253,8 @@ function advanceOverseasWorldConflict(events){
   }
  });
  wars.forEach(w=>{
-  const a=byId.get(w.leftId),b=byId.get(w.rightId);if(!a||!b)return;
+  const a=byId.get(w.leftId),b=byId.get(w.rightId);if(!a||!b||!w.active)return;
+  if(!overseasCountryAlive(a)||!overseasCountryAlive(b)){w.active=false;return;}
   const topA=a.fragments.slice().sort((x,y)=>y.control-x.control)[0],topB=b.fragments.slice().sort((x,y)=>y.control-x.control)[0];
   const pa=(a.military||a.economy)*(1+(topA?.control||0)/180)*(0.9+Math.random()*.22);
   const pb=(b.military||b.economy)*(1+(topB?.control||0)/180)*(0.9+Math.random()*.22);
@@ -1170,7 +1268,9 @@ function advanceOverseasWorldConflict(events){
    loser.military=clamp(loser.military-rnd(3,7),10,900);loser.stability=clamp(loser.stability-rnd(3,7),0,100);
    loser.economy=clamp(loser.economy-rnd(.8,2.4),0,150);
    w.captures=(Number(w.captures)||0)+1;w.lastWinner=winner.id;o.conquests=(Number(o.conquests)||0)+1;w.front=50;
-   const line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦線を突破し、勢力圏を拡大。相手側は後退したが、戦争は終わらず新たな前線で再衝突した。";
+   loser.occupiedBy=winner.id;loser.capturePreviousPercent=Number(loser.occupationPercent)||0;loser.occupationPercent=clamp(loser.capturePreviousPercent+rnd(16,27),0,100);
+   let line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦況を制し、相手国土の一部を獲得。獲得側の色が地図へ広がった（領土変化 "+Math.round(loser.occupationPercent)+"%）。";
+   if(loser.occupationPercent>=100){loser.eliminated=true;loser.annexedBy=winner.id;loser.occupationPercent=100;w.active=false;line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"の全領土を獲得。"+overseasDisplayName(loser)+"は独立国として消滅した。"}
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }else if(Math.random()<.48){
    const leading=w.front>=50?a:b,line=overseasDisplayName(a)+"・"+overseasDisplayName(b)+"間の戦線で"+overseasDisplayName(leading)+"側が攻勢を強め、前線が動いた。";
@@ -1187,9 +1287,10 @@ function advanceOverseasWorldConflict(events){
   w.progress=clamp((Number(w.progress)||0)+progressGain,0,100);w.turns=(Number(w.turns)||0)+1;
   target.stability=clamp(target.stability-rnd(.5,1.4),0,100);
   target.economy=clamp(target.economy-rnd(.1,.35),0,150);
+  target.occupiedBy="japan";target.capturePreviousPercent=Number(target.occupationPercent)||0;target.occupationPercent=clamp(w.progress,0,100);
   if(w.progress>=100){
-   w.active=false;w.completed=true;target.underJapaneseControl=true;o.conquests=(Number(o.conquests)||0)+1;
-   const line="日本側が"+overseasDisplayName(target)+"の主導権を掌握。戦況が決着し、統治状態が更新された。";
+   w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=true;target.occupationPercent=100;o.conquests=(Number(o.conquests)||0)+1;
+   const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。独立国としては消滅し、地図上は日本側の色に統合された。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳"});
   }else if(Math.random()<.85){
    const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
@@ -1198,29 +1299,27 @@ function advanceOverseasWorldConflict(events){
  });
  o.worldWarTurns=(Number(o.worldWarTurns)||0)+1;
 }
-function maybeRestoreHistoricalPower(events){
- const level=HISTORIC_REVIVAL_CHANCE[S.difficulty]??HISTORIC_REVIVAL_CHANCE.normal;
- const countries=S.overseas.countries;
- const candidates=OVERSEAS_HISTORIC_FORMS.filter(form=>{
-  const c=countries.find(x=>x.id===form.countryId);return c&&!c.historicalForm;
- });
- if(!candidates.length||Math.random()>=level)return;
- const form=pick(candidates),country=countries.find(x=>x.id===form.countryId);
+function applyOverseasHistoricalPower(country,form,events,source="自動イベント"){
+ if(!country||!form||country.historicalForm||!overseasCountryAlive(country))return false;
  country.historicalForm=form.id;country.military=clamp(country.military*form.militaryBoost,10,900);
- country.economy=clamp(country.economy+form.economyBoost,0,150);
- country.stability=clamp(country.stability-8,0,100);country.historicalEventTurn=S.overseas.turn;
- S.overseas.historicalEvents.unshift({turn:S.overseas.turn,form:form.id,countryId:country.id,title:form.title});
+ country.economy=clamp(country.economy+form.economyBoost,0,150);country.stability=clamp(country.stability-8,0,100);
+ country.historicalEventTurn=S.overseas.turn;S.overseas.historicalEvents.unshift({turn:S.overseas.turn,form:form.id,countryId:country.id,title:form.title});
  const central=country.fragments.find(f=>f.id===country.id+"-central");
  if(central){central.strength=clamp(central.strength*form.militaryBoost,5,900);central.aggression=form.id==="nazi-germany"?3:clamp(central.aggression*1.8,.2,3);}
-  if(form.id==="nazi-germany"){country.stability=clamp(country.stability-14,0,100);country.relation=clamp(country.relation-12,-100,100);}
- const line=form.id==="nazi-germany"
-  ?"ドイツで通常政府とは別の「ナチス・ドイツ」独裁体制が再興。国家社会主義政権が強硬姿勢を打ち出し、周辺国への威圧と勢力拡張を強め始めた。周辺各国は警戒を強めている。"
-  :form.title+"が再興する架空イベントが発生。"+form.description+" 国力と対外的な圧力が大きく上昇し、周辺国の警戒が強まった。";
- S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"📜"});
+ if(form.id==="nazi-germany"){country.stability=clamp(country.stability-14,0,100);country.relation=clamp(country.relation-12,-100,100);}
+ const line=form.id==="nazi-germany"?"ドイツで通常政府とは別の「ナチス・ドイツ」独裁体制が再興。周辺国の警戒が強まっている。独裁体制は危機として扱われ、差別や迫害は正当化されない。":country.name+"が"+form.title+"へ変化。"+form.description+"（"+source+"）";
+ S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"📜"});return true;
+}
+function maybeRestoreHistoricalPower(events){
+ const level=HISTORIC_REVIVAL_CHANCE[S.difficulty]??HISTORIC_REVIVAL_CHANCE.normal;
+ const candidates=S.overseas.countries.filter(c=>overseasCountryAlive(c)&&!c.historicalForm);
+ const restored=candidates.find(c=>Math.random()<level);
+ if(restored)applyOverseasHistoricalPower(restored,overseasHistoricFormFor(restored),events);
 }
 function overseasAIPhase(events){
  advanceOverseasWorldConflict(events);maybeRestoreHistoricalPower(events);
  S.overseas.countries.forEach(c=>{
+  if(!overseasCountryAlive(c))return;
   if(c.partner){c.relation=clamp(c.relation+.5,-100,100);c.influence=clamp(c.influence+.4,0,100);return;}
   c.relation=clamp(c.relation+(Math.random()<.58?1.4:-.8),-100,100);
   c.economy=clamp(c.economy+(Math.random()<.45?.4:0),0,150);
@@ -1270,38 +1369,54 @@ function renderOverseasTimeline(){
  '<div class="overseas-progress"><i style="width:'+Math.round(Math.min(OVERSEAS_GOAL,partners)/OVERSEAS_GOAL*100)+'%"></i></div>'+
  '<div class="overseas-war-summary"><b>⚔ 世界の戦況</b><div><strong>'+overseasFactionCount()+'</strong>勢力が分裂状態 ／ <strong>'+overseasActiveWarCount()+'</strong>戦線が継続中</div><small>'+(o.completed?'国際協力目標達成。':'目標：12か国との協力協定。')+' 目標達成後も戦争は続きます。</small></div>'+
  '<div class="ag-section-title">継続中の国際戦線</div><div class="overseas-war-list">'+warRows+'</div>'+
- '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>攻撃指示は外交会談ではなく開戦として登録され、以後のターンで抽象的な戦況が進みます。</div>'+
+ '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>「ロシアをソ連にする」「イギリスを大英帝国に戻す」<br>国名変更は難易度ごとの確率で判定。領土の色は地図へ段階的に反映され、全土を失った国は独立国として消滅します。</div>'+
  '<div class="ag-section-title">このターンの指示</div>'+(acts?'<ul class="act-list">'+acts+'</ul>':'<div class="logitem">まだ指示がありません。下の入力欄に国名と行動を書いてください。</div>')+
  '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
 function renderOverseasMap(svg){
  ensureOverseasState();
- let out='<rect x="0" y="0" width="690" height="648" fill="#dce9e5"/>'+
- '<path class="world-land" d="M35 95 L84 57 L158 62 L198 104 L185 155 L145 171 L126 224 L84 238 L53 190 Z"/>'+
- '<path class="world-land" d="M156 255 L207 265 L235 322 L221 393 L255 449 L238 536 L207 574 L183 504 L189 431 L161 374 L144 316 Z"/>'+
- '<path class="world-land" d="M315 115 L359 96 L397 115 L412 151 L393 176 L361 170 L348 203 L319 183 Z"/>'+
- '<path class="world-land" d="M349 208 L402 191 L451 212 L454 261 L425 296 L398 349 L369 322 L354 270 Z"/>'+
- '<path class="world-land" d="M428 95 L523 62 L632 78 L670 120 L648 175 L587 187 L543 164 L491 183 L450 153 Z"/>'+
- '<path class="world-land" d="M475 226 L537 206 L591 224 L612 264 L588 302 L549 315 L515 286 Z"/>'+
- '<path class="world-land" d="M540 330 L592 321 L633 355 L617 402 L581 412 L552 380 Z"/>'+
- '<path class="world-land" d="M586 452 L648 444 L676 477 L656 535 L614 553 L581 518 Z"/>'+
- '<text class="world-map-label" x="110" y="70">北米</text><text class="world-map-label" x="210" y="478">南米</text><text class="world-map-label" x="378" y="130">欧州</text><text class="world-map-label" x="420" y="348">アフリカ</text><text class="world-map-label" x="575" y="190">アジア</text><text class="world-map-label" x="602" y="562">オセアニア</text>';
- S.overseas.countries.forEach(c=>{
-  const selected=c.id===S.overseas.selected,fill=c.historicalForm?"#d7b1a5":(c.partner?"#c39a50":"#f6efe0");
-  const status=c.underJapaneseControl?"日本側が主導権掌握":(c.historicalForm?(c.historicalForm==="nazi-germany"?"独裁政権・拡張中":"歴史体制再興"):(c.partner?"協定済・内戦":"分裂内戦"));
-  const bars=(c.fragments||[]).slice(0,3).map((f,i)=>'<rect class="fragment-bar" x="'+(c.x-8+i*5.2)+'" y="'+(c.y+12)+'" width="4.8" height="3.5" rx="1" fill="'+f.color+'"/>').join("");
-  out+='<g class="world-country '+(selected?"selected ":"")+(c.partner?"partner ":"")+(c.historicalForm?"historic":"")+'" data-country="'+c.id+'" tabindex="0" role="button" aria-label="'+esc(overseasDisplayName(c))+'">'+
-   '<circle class="country-halo" cx="'+c.x+'" cy="'+c.y+'" r="'+(selected?27:23)+'"/>'+
-   '<circle class="country-war-ring" cx="'+c.x+'" cy="'+c.y+'" r="20"/>'+
-   '<circle class="country-dot" cx="'+c.x+'" cy="'+c.y+'" r="18" fill="'+fill+'"/>'+
-   '<text class="country-flag" x="'+c.x+'" y="'+(c.y+6)+'">'+(c.historicalForm==="nazi-germany"?"⚠️":c.flag)+'</text>'+bars+
-   '<text class="country-name" x="'+c.x+'" y="'+(c.y+34)+'">'+esc(overseasMapName(c))+'</text>'+
-   '<text class="country-status" x="'+c.x+'" y="'+(c.y+47)+'">'+status+'</text>'+
-   '<title>'+esc(overseasDisplayName(c))+' ／ 国内3勢力・内戦継続 ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title></g>';
+ if(!WORLD_MAP_FEATURES.length){
+  if(!WORLD_MAP_LOADING)loadWorldCountryMap();
+  svg.setAttribute("viewBox","0 0 690 648");
+  svg.innerHTML='<rect x="0" y="0" width="690" height="648" fill="#dce9e5"/><path class="world-land" d="M35 95 L84 57 L158 62 L198 104 L185 155 L145 171 L126 224 L84 238 L53 190 Z M156 255 L207 265 L235 322 L221 393 L255 449 L238 536 L207 574 L183 504 L189 431 L161 374 L144 316 Z M315 115 L359 96 L397 115 L412 151 L393 176 L361 170 L348 203 L319 183 Z M349 208 L402 191 L451 212 L454 261 L425 296 L398 349 L369 322 L354 270 Z M428 95 L523 62 L632 78 L670 120 L648 175 L587 187 L543 164 L491 183 L450 153 Z M475 226 L537 206 L591 224 L612 264 L588 302 L549 315 L515 286 Z M540 330 L592 321 L633 355 L617 402 L581 412 L552 380 Z M586 452 L648 444 L676 477 L656 535 L614 553 L581 518 Z"/><text x="345" y="320" text-anchor="middle" font-size="17" fill="#516b61">世界地図を読み込み中…</text>';
+  bindMapNavigation(svg);applyMapView();
+  const pendingBadge=$("map-status");if(pendingBadge){pendingBadge.textContent="世界地図を読み込み中…";pendingBadge.classList.add("overseas-map-status");}
+  return;
+ }
+ const alive=S.overseas.countries.filter(overseasCountryAlive);
+ const byMapId=new Map(S.overseas.countries.filter(c=>c.mapNumericId).map(c=>[String(c.mapNumericId).padStart(3,"0"),c]));
+ const collection={type:"FeatureCollection",features:WORLD_MAP_FEATURES};
+ const projection=d3.geoNaturalEarth1().fitExtent([[8,10],[992,570]],collection),path=d3.geoPath(projection),gradients=[];
+ let out='<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/>';
+ WORLD_MAP_FEATURES.forEach(feature=>{
+  const code=String(feature.id).padStart(3,"0"),c=byMapId.get(code);if(!c)return;
+  const pathData=path(feature);if(!pathData)return;
+  const selected=c.id===S.overseas.selected,eliminated=!overseasCountryAlive(c);
+  let fill=overseasResolveMapColor(c,S.overseas.countries);
+  const pct=clamp(Number(c.occupationPercent)||0,0,100);
+  const attacker=c.occupiedBy==="japan"?"#b4553f":overseasCountryMapColor(S.overseas.countries.find(x=>x.id===c.occupiedBy));
+  if(!eliminated&&pct>0&&c.occupiedBy){
+   const gid="territory-"+c.id.replace(/[^a-z0-9_-]/gi,""),oldPct=clamp(Number(c.capturePreviousPercent)||0,0,pct);
+   gradients.push('<linearGradient id="'+gid+'" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="'+attacker+'"/>'+
+    '<stop offset="'+oldPct+'%" stop-color="'+attacker+'"><animate attributeName="offset" from="'+oldPct+'%" to="'+pct+'%" dur="1.8s" fill="freeze"/></stop>'+
+    '<stop offset="'+oldPct+'%" stop-color="'+fill+'"><animate attributeName="offset" from="'+oldPct+'%" to="'+pct+'%" dur="1.8s" fill="freeze"/></stop>'+
+    '<stop offset="100%" stop-color="'+fill+'"/></linearGradient>');
+   fill="url(#"+gid+")";
+  }
+  const conqueror=c.annexedBy==="japan"?"日本":(S.overseas.countries.find(x=>x.id===c.annexedBy)?.name||"獲得国");
+  const title=overseasDisplayName(c)+(eliminated?" ／ 独立国として消滅・領土は"+conqueror+"側へ":(pct>0?" ／ 領土変化 "+Math.round(pct)+"%":" ／ 国内3勢力"));
+  out+='<g class="world-country '+(selected?"selected ":"")+(eliminated?"eliminated":"")+'" data-country="'+c.id+'"><title>'+esc(title)+' ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title>'+
+   '<path class="world-country-shape" d="'+pathData+'" fill="'+fill+'" fill-rule="evenodd"/>';
+  if(!eliminated&&d3.geoArea(feature)>.0045){
+   const xy=projection(d3.geoCentroid(feature));
+   if(xy&&xy.every(Number.isFinite))out+='<text class="world-country-label" x="'+xy[0]+'" y="'+xy[1]+'">'+esc(overseasMapName(c))+'</text>';
+  }
+  out+='</g>';
  });
- svg.setAttribute("viewBox","0 0 690 648");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();
- svg.querySelectorAll(".world-country").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
- const badge=$("map-status");if(badge){badge.textContent="世界18か国・54勢力 ／ "+overseasActiveWarCount()+"戦線が継続";badge.classList.add("overseas-map-status");}
+ out=out.replace('<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/>','<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/><defs>'+gradients.join("")+'</defs>');
+ svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();
+ svg.querySelectorAll(".world-country:not(.eliminated)").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
+ const badge=$("map-status");if(badge){badge.textContent="全世界 "+WORLD_MAP_FEATURES.length+"地域 ／ 独立 "+alive.length+"か国 ／ "+overseasActiveWarCount()+"戦線";badge.classList.add("overseas-map-status");}
  const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 世界の戦況";
 }
 const WORLD_DIFFICULTIES={
@@ -3554,7 +3669,7 @@ function ensureOverseasChat(id,factionId="central"){
 }
 function startOverseasChat(id,factionId="central"){
  ensureOverseasState();
- const country=S.overseas.countries.find(c=>c.id===String(id));if(!country)return;
+ const country=S.overseas.countries.find(c=>c.id===String(id)&&overseasCountryAlive(c));if(!country)return;
  const faction=country.fragments.find(f=>f.id===country.id+"-"+String(factionId||"central"));if(!faction)return;
  S.overseas.selected=country.id;S.overseas.selectedFaction=String(factionId||"central");
  const history=ensureOverseasChat(country.id,S.overseas.selectedFaction),display=overseasFactionDisplayName(country,faction);
@@ -3615,7 +3730,7 @@ function openOverseasChatPicker(){
  const grid=$("chat-picker-grid"),title=$("m-chat-picker").querySelector("h2"),lead=$("m-chat-picker").querySelector(".lead");
  if(title)title.textContent="会話する国・勢力を選択";
  if(lead)lead.textContent="各国の3勢力は別々の代表者です。勢力ごとに会話履歴と同盟関係を管理します。";
- grid.innerHTML=S.overseas.countries.map(country=>
+ grid.innerHTML=S.overseas.countries.filter(overseasCountryAlive).map(country=>
   '<section class="chat-country-group"><h3>'+(country.historicalForm==="nazi-germany"?"⚠️":country.flag)+" "+esc(overseasDisplayName(country))+'</h3><div class="chat-country-factions">'+
   country.fragments.map(f=>{
    const factionId=f.id.split("-").pop(),picked=S.overseas.selected===country.id&&S.overseas.selectedFaction===factionId;
@@ -4364,6 +4479,7 @@ document.addEventListener("keydown",e=>{
   }
 });
 
+loadWorldCountryMap();
 /* デモ用：AIに再試行（電力切れ表示の代替） */
 window.retryPower=function(){ toast("再試行しました"); renderAll(); };
 </script>
