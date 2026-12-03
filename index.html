@@ -1106,8 +1106,8 @@ function ensureOverseasState(){
    fragments:normalizeOverseasFragments(p.fragments,base),
    mapNumericId:base.mapNumericId||p.mapNumericId||null,mapEnglishName:base.mapEnglishName||p.mapEnglishName||"",
    playerCountry:!!base.playerCountry||!!p.playerCountry,
-   occupationPercent:clamp(Number(p.occupationPercent)||0,0,100),capturePreviousPercent:clamp(Number(p.capturePreviousPercent)||0,0,100),
-   occupiedBy:String(p.occupiedBy||""),annexedBy:String(p.annexedBy||""),eliminated:!!p.eliminated,
+   occupationPercent:clamp(p.underJapaneseControl?100:(Number(p.occupationPercent)||0),0,100),capturePreviousPercent:clamp(Number(p.capturePreviousPercent)||0,0,100),
+   occupiedBy:String(p.occupiedBy||(p.underJapaneseControl?"japan":"")),annexedBy:String(p.annexedBy||(p.underJapaneseControl?"japan":"")),eliminated:!!p.eliminated||!!p.underJapaneseControl,
    historicalForm:(p.historicalForm&&(OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)||p.historicalForm==="peak-"+base.id))?p.historicalForm:null,
    partner:!!p.partner
   });
@@ -1369,7 +1369,7 @@ function renderOverseasTimeline(){
  '<div class="overseas-progress"><i style="width:'+Math.round(Math.min(OVERSEAS_GOAL,partners)/OVERSEAS_GOAL*100)+'%"></i></div>'+
  '<div class="overseas-war-summary"><b>⚔ 世界の戦況</b><div><strong>'+overseasFactionCount()+'</strong>勢力が分裂状態 ／ <strong>'+overseasActiveWarCount()+'</strong>戦線が継続中</div><small>'+(o.completed?'国際協力目標達成。':'目標：12か国との協力協定。')+' 目標達成後も戦争は続きます。</small></div>'+
  '<div class="ag-section-title">継続中の国際戦線</div><div class="overseas-war-list">'+warRows+'</div>'+
- '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>「ロシアをソ連にする」「イギリスを大英帝国に戻す」<br>国名変更は難易度ごとの確率で判定。領土の色は地図へ段階的に反映され、全土を失った国は独立国として消滅します。</div>'+
+ '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>「ロシアをソ連にする」「イギリスを大英帝国に戻す」<br>歴史体制への指示は、イージー55%・ノーマル66%・ハード76%・ベリーハード87%・ナイトメア96%の成功率（国際予算25億）。自動再興も難易度に応じた確率で発生します。領土の色は地図へ段階的に反映され、全土を失った国は独立国として消滅します。</div>'+
  '<div class="ag-section-title">このターンの指示</div>'+(acts?'<ul class="act-list">'+acts+'</ul>':'<div class="logitem">まだ指示がありません。下の入力欄に国名と行動を書いてください。</div>')+
  '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
