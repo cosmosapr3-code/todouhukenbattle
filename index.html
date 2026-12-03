@@ -1376,11 +1376,16 @@ function renderOverseasTimeline(){
 function renderOverseasMap(svg){
  ensureOverseasState();
  if(!WORLD_MAP_FEATURES.length){
-  if(!WORLD_MAP_LOADING)loadWorldCountryMap();
+  if(!WORLD_MAP_LOADING&&!WORLD_MAP_LOAD_ERROR)loadWorldCountryMap();
   svg.setAttribute("viewBox","0 0 690 648");
-  svg.innerHTML='<rect x="0" y="0" width="690" height="648" fill="#dce9e5"/><path class="world-land" d="M35 95 L84 57 L158 62 L198 104 L185 155 L145 171 L126 224 L84 238 L53 190 Z M156 255 L207 265 L235 322 L221 393 L255 449 L238 536 L207 574 L183 504 L189 431 L161 374 L144 316 Z M315 115 L359 96 L397 115 L412 151 L393 176 L361 170 L348 203 L319 183 Z M349 208 L402 191 L451 212 L454 261 L425 296 L398 349 L369 322 L354 270 Z M428 95 L523 62 L632 78 L670 120 L648 175 L587 187 L543 164 L491 183 L450 153 Z M475 226 L537 206 L591 224 L612 264 L588 302 L549 315 L515 286 Z M540 330 L592 321 L633 355 L617 402 L581 412 L552 380 Z M586 452 L648 444 L676 477 L656 535 L614 553 L581 518 Z"/><text x="345" y="320" text-anchor="middle" font-size="17" fill="#516b61">世界地図を読み込み中…</text>';
+  const mapMessage=WORLD_MAP_LOAD_ERROR
+   ?"世界地図の読み込みに失敗しました。地図をクリックして再試行してください。"
+   :"世界地図を読み込み中…";
+  svg.innerHTML='<rect x="0" y="0" width="690" height="648" fill="#dce9e5"/><path class="world-land" d="M35 95 L84 57 L158 62 L198 104 L185 155 L145 171 L126 224 L84 238 L53 190 Z M156 255 L207 265 L235 322 L221 393 L255 449 L238 536 L207 574 L183 504 L189 431 L161 374 L144 316 Z M315 115 L359 96 L397 115 L412 151 L393 176 L361 170 L348 203 L319 183 Z M349 208 L402 191 L451 212 L454 261 L425 296 L398 349 L369 322 L354 270 Z M428 95 L523 62 L632 78 L670 120 L648 175 L587 187 L543 164 L491 183 L450 153 Z M475 226 L537 206 L591 224 L612 264 L588 302 L549 315 L515 286 Z M540 330 L592 321 L633 355 L617 402 L581 412 L552 380 Z M586 452 L648 444 L676 477 L656 535 L614 553 L581 518 Z"/><text x="345" y="320" text-anchor="middle" font-size="17" fill="#516b61">'+esc(mapMessage)+'</text>';
   bindMapNavigation(svg);applyMapView();
-  const pendingBadge=$("map-status");if(pendingBadge){pendingBadge.textContent="世界地図を読み込み中…";pendingBadge.classList.add("overseas-map-status");}
+  if(WORLD_MAP_LOAD_ERROR)svg.addEventListener("click",()=>retryWorldCountryMap(),{once:true});
+  const pendingBadge=$("map-status");
+  if(pendingBadge){pendingBadge.textContent=WORLD_MAP_LOAD_ERROR?"世界地図をクリックして再読み込み":"世界地図を読み込み中…";pendingBadge.classList.add("overseas-map-status");}
   return;
  }
  const alive=S.overseas.countries.filter(overseasCountryAlive);
