@@ -931,7 +931,7 @@ const OVERSEAS_WAR_PAIRS=[
  ["germany","russia"],["russia","china"],["china","india"],["china","south-korea"],
  ["china","taiwan"],["vietnam","thailand"],["philippines","indonesia"],
  ["australia","indonesia"],["egypt","france"],["usa","uk"],["germany","france"],
- ["china","vietnam"],["india","thailand"],["russia","uk"]
+ ["china","vietnam"],["india","thailand"],["russia","uk"],["germany","uk"],["germany","usa"],["russia","india"]
 ];
 const OVERSEAS_HISTORIC_FORMS=[
  {id:"ussr",countryId:"russia",title:"ソビエト連邦（再興）",mapLabel:"ソ連再興",militaryBoost:1.78,economyBoost:15,description:"旧ソ連をモデルにした大国体制が再興する架空イベント。"},
@@ -941,7 +941,7 @@ const OVERSEAS_HISTORIC_FORMS=[
  {id:"qing",countryId:"china",title:"大清帝国（再興）",mapLabel:"大清帝国",militaryBoost:1.62,economyBoost:13,description:"清朝の最大勢力期をモデルに再興する架空イベント。"},
  {id:"maurya",countryId:"india",title:"マウリヤ帝国（再興）",mapLabel:"マウリヤ朝",militaryBoost:1.5,economyBoost:11,description:"マウリヤ朝の最盛期をモデルに再興する架空イベント。"}
 ];
-const HISTORIC_REVIVAL_CHANCE={easy:.008,normal:.018,hard:.035,veryhard:.06,nightmare:.09};
+const HISTORIC_REVIVAL_CHANCE={easy:.008,normal:.025,hard:.05,veryhard:.085,nightmare:.12};
 function makeOverseasFragments(base){
  return OVERSEAS_FACTION_BLUEPRINT.map((f,i)=>({
   id:base.id+"-"+f.id,name:f.name,color:f.color,control:f.control,aggression:f.aggression,profile:f.profile,
@@ -982,7 +982,7 @@ function overseasMapName(country){
 function overseasFactionLabel(country,faction){
  if(!country||!faction)return "代表勢力";
  if(country.historicalForm==="nazi-germany"){
-  if(faction.id.endsWith("-central")||faction.id==="central")return "国家社会主義政権";
+  if(faction.id.endsWith("-central")||faction.id==="central")return "ナチス独裁政権";
   if(faction.id.endsWith("-autonomy")||faction.id==="autonomy")return "反独裁自治連合";
   if(faction.id.endsWith("-regional")||faction.id==="regional")return "地方抵抗評議会";
  }
@@ -996,7 +996,7 @@ function overseasFactionLabel(country,faction){
 function overseasFactionDisplayName(country,faction){return overseasDisplayName(country)+"・"+overseasFactionLabel(country,faction);}
 function overseasFactionProfile(country,faction){
  const base=String(faction?.profile||"地域の主導権を守り、独自の方針で行動する。");
- if(country?.historicalForm==="nazi-germany"&&faction?.id.endsWith("-central"))return "通常のドイツ政府とは別の、ナチス独裁体制の政権中枢。強権的な統治と対外的な威圧を優先し、要求を断定的に突きつける。これは危機的な独裁体制として描写され、差別や迫害を正当化しない。";
+ if(country?.historicalForm==="nazi-germany"&&faction?.id.endsWith("-central"))return "現代ドイツ政府とは完全に別の、ナチス・ドイツ独裁体制の政権中枢。強権的な統治、威圧的な外交、周辺への拡張圧力を優先する。代表者は冷淡で命令的、短く断定する口調を使い、友好的な現代ドイツの説明や協調的な挨拶はしない。独裁体制を危機として描き、差別・迫害・民族憎悪を正当化しない。";
  if(country?.historicalForm==="nazi-germany")return base+" ナチス独裁政権とは対立し、地域の自治と住民の安全を重視している。";
  return base;
 }
@@ -1006,7 +1006,7 @@ function overseasFactionKey(countryId,factionId){return String(countryId)+":"+St
 function overseasAggressionScore(country){
  const hash=Array.from(String(country?.id||"")).reduce((n,ch)=>n+ch.charCodeAt(0),0),base=[.78,.94,1.08,1.22,1.38][hash%5];
  const difficulty=WORLD_DIFFICULTIES[S.difficulty]?.aiAggression||1;
- const historic=country?.historicalForm==="nazi-germany"?2.35:country?.historicalForm==="ussr"?1.85:country?.historicalForm?1.55:1;
+ const historic=country?.historicalForm==="nazi-germany"?3.25:country?.historicalForm==="ussr"?2.35:country?.historicalForm?1.8:1;
  return base*difficulty*historic;
 }
 function overseasActiveWarCount(){return (S?.overseas?.wars||[]).filter(w=>w&&w.active!==false).length;}
@@ -1126,13 +1126,13 @@ function advanceOverseasWorldConflict(events){
   const winner=Math.random()<.76?ranked[0]:pick(ranked.slice(0,2));
   const loser=f.filter(x=>x!==winner).sort((a,b)=>a.control-b.control)[0];
   const pressure=clamp((Number(winner.aggression)||1)*overseasAggressionScore(c),.55,5.2);
-  const shift=Math.min(rnd(1.15,2.65)*pressure,Math.max(.25,loser.control*.62));
+  const shift=Math.min(rnd(1.7,3.9)*pressure,Math.max(.25,loser.control*.72));
   winner.control+=shift;loser.control=Math.max(.25,loser.control-shift);
   winner.strength=clamp(winner.strength+rnd(.2,1.05)*pressure,5,900);
   loser.strength=clamp(loser.strength-rnd(.12,.55),5,900);
   const total=f.reduce((n,x)=>n+x.control,0)||100;f.forEach(x=>x.control=x.control/total*100);
   c.stability=clamp(c.stability-rnd(.18,.55),1,100);
-  if(Math.random()<.3){
+  if(Math.random()<.52){
    const line=overseasDisplayName(c)+"国内で"+overseasFactionLabel(c,winner)+"が"+overseasFactionLabel(c,loser)+"を押し返し、勢力圏を拡大。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }
@@ -1142,7 +1142,7 @@ function advanceOverseasWorldConflict(events){
   const topA=a.fragments.slice().sort((x,y)=>y.control-x.control)[0],topB=b.fragments.slice().sort((x,y)=>y.control-x.control)[0];
   const pa=(a.military||a.economy)*(1+(topA?.control||0)/180)*(0.9+Math.random()*.22);
   const pb=(b.military||b.economy)*(1+(topB?.control||0)/180)*(0.9+Math.random()*.22);
-  const swing=((pa-pb)/Math.max(1,pa+pb))*22+(overseasAggressionScore(a)-overseasAggressionScore(b))*4.2+rnd(-2,2);
+  const swing=((pa-pb)/Math.max(1,pa+pb))*34+(overseasAggressionScore(a)-overseasAggressionScore(b))*8.5+rnd(-3,3);
   w.front=clamp((Number(w.front)||50)+swing,4,96);w.rounds=(Number(w.rounds)||0)+1;w.active=true;
   a.relation=clamp(a.relation-.28,-100,100);b.relation=clamp(b.relation-.28,-100,100);
   if(w.front>=94||w.front<=6){
@@ -1154,7 +1154,7 @@ function advanceOverseasWorldConflict(events){
    w.captures=(Number(w.captures)||0)+1;w.lastWinner=winner.id;o.conquests=(Number(o.conquests)||0)+1;w.front=50;
    const line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦線を突破し、勢力圏を拡大。相手側は後退したが、戦争は終わらず新たな前線で再衝突した。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
-  }else if(Math.random()<.22){
+  }else if(Math.random()<.48){
    const leading=w.front>=50?a:b,line=overseasDisplayName(a)+"・"+overseasDisplayName(b)+"間の戦線で"+overseasDisplayName(leading)+"側が攻勢を強め、前線が動いた。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }
@@ -1174,7 +1174,8 @@ function maybeRestoreHistoricalPower(events){
  country.stability=clamp(country.stability-8,0,100);country.historicalEventTurn=S.overseas.turn;
  S.overseas.historicalEvents.unshift({turn:S.overseas.turn,form:form.id,countryId:country.id,title:form.title});
  const central=country.fragments.find(f=>f.id===country.id+"-central");
- if(central){central.strength=clamp(central.strength*form.militaryBoost,5,900);central.aggression=form.id==="nazi-germany"?2.6:clamp(central.aggression*1.65,.2,3);}
+ if(central){central.strength=clamp(central.strength*form.militaryBoost,5,900);central.aggression=form.id==="nazi-germany"?3:clamp(central.aggression*1.8,.2,3);}
+  if(form.id==="nazi-germany"){country.stability=clamp(country.stability-14,0,100);country.relation=clamp(country.relation-12,-100,100);}
  const line=form.id==="nazi-germany"
   ?"ドイツで通常政府とは別の「ナチス・ドイツ」独裁体制が再興。国家社会主義政権が強硬姿勢を打ち出し、周辺国への威圧と勢力拡張を強め始めた。周辺各国は警戒を強めている。"
   :form.title+"が再興する架空イベントが発生。"+form.description+" 国力と対外的な圧力が大きく上昇し、周辺国の警戒が強まった。";
@@ -3510,7 +3511,7 @@ function startOverseasChat(id,factionId="central"){
  S.overseas.selected=country.id;S.overseas.selectedFaction=String(factionId||"central");
  const history=ensureOverseasChat(country.id,S.overseas.selectedFaction),display=overseasFactionDisplayName(country,faction);
  if(!history.length)history.push({who:"them",day:S.day,text:country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")
-  ?"ここは通常のドイツ政府ではない。ナチス・ドイツの政権中枢だ。用件を簡潔に述べよ。我々の方針を変えるかどうかは、こちらが判断する。"
+  ?"ここは現代ドイツ政府ではない。ナチス・ドイツの政権中枢だ。友好的な外交を期待するな。要求と条件を述べよ。受け入れるかは我々が決める。"
   :"こんにちは。"+display+"の代表です。"+overseasFactionProfile(country,faction)+" 今日はどんな話をしましょうか？"});
  closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
 }
@@ -3520,7 +3521,7 @@ function renderOverseasChatHead(){
  if(!country){el.innerHTML='<div class="dim">地図から話し相手の国を選んでください。</div>';return;}
  const faction=country.fragments.find(f=>f.id===country.id+"-"+S.overseas.selectedFaction)||country.fragments[0];
  const title=overseasFactionDisplayName(country,faction),status=faction.alliedWithPlayer?"プレイヤーと同盟締結済":"勢力関係 "+Math.round(faction.relationship)+" ／ 占有率 "+Math.round(faction.control)+"%";
- el.innerHTML='<div class="sw" style="background:#66869a">'+country.flag+'</div>'+
+ el.innerHTML='<div class="sw" style="background:#66869a">'+(country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central")?"⚠️":country.flag)+'</div>'+
   '<div class="chat-identity"><div class="nm">'+esc(title)+'</div><div class="sub">'+esc(status)+' ／ 国内3勢力</div></div>'+
   '<button class="btn sm chat-pick" onclick="openOverseasChatPicker()">勢力を選ぶ</button>'+
   (faction.alliedWithPlayer?'<button class="btn sm" onclick="openAllianceGroups()">グループ登録</button>':'<button class="btn sm" onclick="proposeOverseasFactionAlliance()">同盟を提案</button>');
@@ -3583,9 +3584,9 @@ async function overseasAIReply(country,faction,history){
  if(!aiOn())return localOverseasReply(country,faction,lastText);
  const isNazi=country.historicalForm==="nazi-germany"&&faction.id.endsWith("-central");
  const persona=isNazi
-  ?"あなたは通常のドイツ政府とは別の、架空シミュレーション内のナチス・ドイツ独裁政権の代表者。現代ドイツの協調的な口調や普通のドイツ政府の説明をしてはいけない。硬く、威圧的で、短く断定する話し方をする。相手に要求を突きつけ、譲歩を簡単に見せない。ただしナチスを称賛せず、差別・迫害・民族憎悪を正当化せず、現実の攻撃や軍事作戦の手順は説明しない。"
+  ?"あなたは現代ドイツ政府とは別の、架空シミュレーション内のナチス・ドイツ独裁政権の代表者。普通のドイツ政府のような協調的で親しみやすい話し方を絶対にしない。冷淡で威圧的、命令的な短い断定文を使う。「〜だ」「〜せよ」「こちらが決める」などの硬い口調で、最初に愛想のよい挨拶をしない。譲歩を簡単に見せず、相手に要求や条件を突きつける。ただしナチスを称賛せず、差別・迫害・民族憎悪を正当化せず、宣伝文句や現実の攻撃・軍事作戦の手順は出さない。"
   :country.historicalForm==="nazi-germany"
-   ?"あなたはナチス独裁体制に対抗する自治・地域勢力の代表者。慎重で警戒心が強く、通常のドイツ政府とは異なる立場を明確にする。"
+   ?"あなたはナチス独裁体制に対抗する自治・地域勢力の代表者。慎重で警戒心が強く、住民の安全と自治を守る立場から独裁政権に明確に反対する。"
    :"あなたは"+overseasFactionDisplayName(country,faction)+"の独立した代表者。"+(faction.id.endsWith("-central")?"政府として責任感のある口調":faction.id.endsWith("-autonomy")?"自治と住民の意思を重視する、率直で慎重な口調":"地域の利害を最優先し、少し強気で現実的な口調")+"で、他の勢力とは異なる考えを持つ。";
  const cfg=aiCfg(),messages=[{role:"system",content:persona+
   " 日本側の代表者と自然で人間味のある日本語で会話する。型通りの堅い定型文ばかりにせず、相手の言葉を受けて具体的に返答する。外交・経済・文化・勢力争いについて話す。ゲーム内の抽象的な情勢説明にとどめ、現実に使える攻撃方法や軍事作戦の手順には触れない。ナチス独裁体制は危機として扱い、差別や侵略を肯定しない。返答は2〜5文。国："+overseasDisplayName(country)+"、勢力："+overseasFactionLabel(country,faction)+"、勢力プロフィール："+overseasFactionProfile(country,faction)+"。勢力関係："+Math.round(faction.relationship)+"、国内占有率："+Math.round(faction.control)+"%、勢力強度："+Math.round(faction.strength)+"、プレイヤーとの同盟："+(faction.alliedWithPlayer?"締結済み":"未締結")+"。国全体の関係："+Math.round(country.relation)+"、国力："+Math.round(country.military)+"、安定度："+Math.round(country.stability)+"。"}];
