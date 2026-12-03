@@ -494,6 +494,26 @@ svg#map{max-height:100%;overflow:visible}
 .overseas-progress{height:9px;border-radius:9px;background:#e8dfcf;overflow:hidden;margin:6px 0 10px}
 .overseas-progress i{display:block;height:100%;background:linear-gradient(90deg,#759d9a,#c39a50);border-radius:9px}
 .overseas-howto{padding:9px 10px;background:#eef3ec;border:1px solid #cddbcf;border-radius:8px;font-size:10.5px;line-height:1.8;color:#52655a}
+.overseas-chat-actions{display:flex;gap:5px;flex-wrap:wrap;padding:5px 8px;border-bottom:1px solid #e2e7eb;background:#f7fafb}
+.overseas-chat-actions .btn{font-size:10px;padding:5px 7px;white-space:nowrap}
+#overseas-notifications-button.has-unread{background:#fff0d9;border-color:#d8aa68;color:#765024}
+.overseas-notification-item{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid #e6e8eb}
+.overseas-notification-item.unread{background:#fff8e9}
+.overseas-notification-item .notice-mark{font-size:19px;flex:0 0 auto}
+.overseas-notification-item .notice-content{flex:1;min-width:0}
+.overseas-notification-item .notice-content b{display:block;font-size:12px}
+.overseas-notification-item .notice-content p{margin:3px 0 0;font-size:11px;line-height:1.6;color:#667483}
+.overseas-notification-item .notice-content small{font-size:9px;color:#87929d}
+.overseas-notification-item button{flex:0 0 auto}
+.overseas-mission-details{margin:7px 0 2px;border-top:1px solid #e2c9b9;padding-top:6px}
+.overseas-mission-details summary{cursor:pointer;font-weight:700;font-size:10.5px}
+.overseas-mission-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:7px;max-height:190px;overflow:auto}
+.overseas-mission-target{padding:5px 6px;border:1px solid #d6dfd8;border-radius:6px;background:#f5f8f3;color:#596b5f;text-align:left;font-size:10px}
+.overseas-mission-target.done{border-color:#a9c8a8;background:#eaf4e8;color:#3f7145}
+.overseas-mission-target small{display:block;font-size:8.5px;opacity:.8}
+.overseas-mission-bar{height:7px;border-radius:8px;background:#eadfd4;overflow:hidden;margin:5px 0}
+.overseas-mission-bar i{display:block;height:100%;background:#719c76;transition:width .4s ease}
+
 .overseas-intro-sheet{max-width:min(560px,94vw);text-align:center}
 .overseas-intro-globe{font-size:64px;margin:7px auto}
 #overseas-intro-body h2{font-size:23px;color:#765b35;letter-spacing:.08em;margin:7px}
@@ -687,7 +707,7 @@ svg#map{
       <span class="chip" id="ap-chip">行動力 <b id="c-ap">3</b>/3</span>
       <button class="btn header-action" onclick="openNews()">▤ イベント</button>
       <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
-      <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
+      <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action" id="overseas-notifications-button" style="display:none" onclick="openOverseasNotifications()">🔔 通知 <b id="overseas-notification-count">0</b></button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
       <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
       <button class="btn header-action chat-toggle" id="chat-visibility-toggle" type="button" aria-controls="chat-panel" aria-expanded="true" onclick="toggleChatPanel()">💬 チャット非表示</button>
     </div>
@@ -727,7 +747,7 @@ svg#map{
 
     <aside class="panel" id="chat-panel">
       <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>各県とチャット<span class="grow"></span><span class="dim" id="ap-note"></span><button class="btn sm" onclick="openChatPicker()">県を選ぶ</button></div>
-      <div class="chat-head" id="chat-head"></div>
+      <div class="chat-head" id="chat-head"></div>      <div class="overseas-chat-actions" id="overseas-chat-actions" style="display:none"></div>
       <div class="p-body" id="chat-body"></div>
       <div class="inputbar">
         <button class="mic" title="音声入力" onclick="voiceInputChat()">🎙</button>
@@ -861,6 +881,11 @@ svg#map{
 <div class="sh-head"><h2>AIワールド — 常時シミュレーション</h2><button class="x" onclick="closeModal('m-world-status')">✕</button></div>
 <div class="sh-body" id="world-status-body"></div>
 <div class="sh-foot"><button class="btn" onclick="toggleWorldClock()">世界時間の一時停止 / 再開</button><button class="btn primary" onclick="closeModal('m-world-status')">閉じる</button></div>
+</div></div>
+<div class="modal" id="m-overseas-notifications"><div class="sheet" style="max-width:min(620px,94vw)">
+ <div class="sh-head"><h2>🔔 世界編の通知</h2><button class="x" onclick="closeModal('m-overseas-notifications')">✕</button></div>
+ <div class="sh-body"><div id="overseas-notification-list"></div></div>
+ <div class="sh-foot"><button class="btn" onclick="enableOverseasBrowserNotifications()">🔔 ブラウザー通知を有効化</button><button class="btn primary" onclick="closeModal('m-overseas-notifications')">閉じる</button></div>
 </div></div>
 <div class="modal" id="m-chat-picker"><div class="sheet chat-picker-sheet">
   <div class="sh-head"><h2>チャットする都道府県を選択</h2><button class="x" onclick="closeModal('m-chat-picker')">✕</button></div>
@@ -1269,7 +1294,8 @@ function recordOverseasAttackDialogue(defender,attacker,war,progress,mode,events
  const line=lines[stage],faction=(defender.fragments||[]).find(x=>x.id===defender.id+"-central")||(defender.fragments||[])[0];
  const factionId=String(faction?.id||"").split("-").pop()||"central",history=ensureOverseasChat(defender.id,factionId);
  if(!history.some(m=>m&&m.attackWarId===war.id&&m.attackStage===stage)){
-  history.push({who:"them",id:"attack-dialogue-"+String(war.id)+"-"+defender.id+"-"+stage,text:line,day:S.day,attackWarId:war.id,attackStage:stage});
+  const incoming={who:"them",id:"attack-dialogue-"+String(war.id)+"-"+defender.id+"-"+stage,text:line,day:S.day,attackWarId:war.id,attackStage:stage};history.push(incoming);
+  pushOverseasNotification(overseasDisplayName(defender)+"から戦況メッセージ",line,{countryId:defender.id,factionId:factionId,messageId:incoming.id,kind:"war"});
   if(history.length>80)history.splice(0,history.length-80);
  }
  war.lastDiplomacyStages[defender.id]=stage;
@@ -1515,7 +1541,9 @@ function ensureOverseasState(){
   worldWarTurns:Math.max(0,Number(oldState.worldWarTurns)||0),conquests:Math.max(0,Number(oldState.conquests)||0),completed:!!oldState.completed,
   japanEmpire:!!oldState.japanEmpire,japanEmpireDeclaredTurn:Math.max(0,Number(oldState.japanEmpireDeclaredTurn)||0),
   regimeRelations:oldState.regimeRelations&&typeof oldState.regimeRelations==="object"?oldState.regimeRelations:{},
-  regimePacts:oldState.regimePacts&&typeof oldState.regimePacts==="object"?oldState.regimePacts:{}
+  regimePacts:oldState.regimePacts&&typeof oldState.regimePacts==="object"?oldState.regimePacts:{},
+  notifications:Array.isArray(oldState.notifications)?oldState.notifications.slice(0,80):[],
+  captureFocus:oldState.captureFocus&&typeof oldState.captureFocus==="object"?oldState.captureFocus:null
  });
 }
 function overseasCountry(id){ensureOverseasState();return S&&S.overseas.countries.find(c=>c.id===String(id))||null;}
@@ -1528,7 +1556,7 @@ function startOverseasPhase(){
   countries:OVERSEAS_COUNTRY_DATA.map(c=>Object.assign({},c,{influence:0,partner:false,fragments:makeOverseasFragments(c),
    military:Math.round(c.economy*1.18),stability:ri(24,48),historicalForm:null})),
   wars:makeOverseasWars(),funds:Math.max(250,Math.min(1800,250+Math.floor((Number(S.funds)||0)*.08))),
-  selected:"south-korea",selectedFaction:"central",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],playerWars:[],worldWarTurns:0,conquests:0,completed:false,startedAtTurn:S.turn
+  selected:"south-korea",selectedFaction:"central",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],playerWars:[],worldWarTurns:0,conquests:0,completed:false,notifications:[],captureFocus:null,startedAtTurn:S.turn
  };
  ensureOverseasState();S.overseasAnnouncementPending=true;
  S.overseas.log.unshift({turn:S.turn,text:"日本統一を達成。世界各国がそれぞれ3勢力に分裂し、国内紛争と国際戦線が続く世界編が始まった。"});
@@ -2125,6 +2153,58 @@ function toast(msg){
   document.getElementById("toast").appendChild(el);
   setTimeout(()=>{el.style.transition="opacity .3s";el.style.opacity=0;setTimeout(()=>el.remove(),320);},2100);
 }
+function refreshOverseasNotificationButton(){
+ const button=$("overseas-notifications-button");if(!button)return;
+ const active=!!(S&&S.phase==="overseas");button.style.display=active?"inline-flex":"none";
+ if(!active)return;
+ const list=S.overseas?.notifications||[],unread=list.filter(n=>!n.read).length;
+ button.innerHTML="🔔 通知 <b>"+unread+"</b>";button.classList.toggle("has-unread",unread>0);
+}
+function pushOverseasNotification(title,body,meta={}){
+ if(!S||S.phase!=="overseas")return null;
+ ensureOverseasState();
+ const list=S.overseas.notifications;
+ if(meta.messageId&&list.some(n=>n.id===meta.messageId))return null;
+ const item={id:String(meta.messageId||("notice-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7))),
+  title:String(title||"新しいメッセージ").slice(0,90),body:String(body||"").slice(0,260),
+  countryId:String(meta.countryId||""),factionId:String(meta.factionId||"central"),
+  kind:String(meta.kind||"message"),day:Number(S.day)||0,read:false};
+ list.unshift(item);if(list.length>80)list.length=80;
+ refreshOverseasNotificationButton();toast("🔔 "+item.title+"："+item.body.slice(0,60));
+ try{
+  if("Notification" in window&&Notification.permission==="granted"){
+   const notice=new Notification(item.title,{body:item.body,tag:item.id,renotify:false});
+   notice.onclick=()=>{window.focus();openOverseasNotificationChat(item.countryId,item.factionId);notice.close();};
+  }
+ }catch(error){console.warn("browser notification unavailable",error);}
+ save();return item;
+}
+function renderOverseasNotifications(){
+ ensureOverseasState();const list=$("overseas-notification-list");if(!list)return;
+ const items=S.overseas.notifications||[];
+ if(!items.length){list.innerHTML='<div class="dim" style="padding:16px;text-align:center">まだ通知はありません。</div>';return;}
+ list.innerHTML=items.map(n=>'<article class="overseas-notification-item '+(!n.read?"unread":"")+'">'+
+  '<div class="notice-mark">'+(n.kind==="war"?"⚔️":n.kind==="independence"?"🕊️":"💬")+'</div>'+
+  '<div class="notice-content"><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><small>第'+Math.max(1,Number(n.day)||1)+'日</small></div>'+
+  (n.countryId?'<button class="btn sm" onclick="openOverseasNotificationChat(\''+esc(n.countryId)+'\',\''+esc(n.factionId||"central")+'\')">会話を開く</button>':'')+
+  '</article>').join("");
+}
+function openOverseasNotifications(){
+ if(!S||S.phase!=="overseas"){toast("世界編の通知は世界編で確認できます。");return;}
+ ensureOverseasState();S.overseas.notifications.forEach(n=>n.read=true);
+ renderOverseasNotifications();refreshOverseasNotificationButton();save();openModal("m-overseas-notifications");
+}
+function openOverseasNotificationChat(countryId,factionId="central"){
+ closeModal("m-overseas-notifications");if(countryId)startOverseasChat(countryId,factionId);
+}
+async function enableOverseasBrowserNotifications(){
+ if(!("Notification" in window)){toast("このブラウザーは通知に対応していません。");return;}
+ try{
+  const permission=await Notification.requestPermission();
+  toast(permission==="granted"?"ブラウザー通知を有効にしました。":"許可されませんでした。画面内通知は引き続き表示されます。");
+ }catch(error){toast("ブラウザー通知を有効にできませんでした。画面内通知は使えます。");}
+}
+
 /* ================= 語彙・意図解析 ================= */
 ["東北","関東","中部","近畿","中国","四国","九州"].forEach(r=>delete ALIAS_MAP[r]);
 
@@ -3976,6 +4056,7 @@ function renderAll(){
   $("scene-idx").textContent=((S.sceneIdx||0)+1)+"/"+Math.max(1,S.scenes.length);
   if(S.over) showResult();
   if(S.overseasAnnouncementPending)showOverseasIntro();
+  if(S.phase==="overseas")refreshOverseasNotificationButton();
   if($('m-world-status')?.classList.contains('open'))renderWorldStatus();
 }
 
@@ -3987,7 +4068,7 @@ function renderHeader(){
    if(moraleChip)moraleChip.innerHTML='平均関係 <b id="c-morale">'+Math.round(S.overseas.countries.reduce((n,c)=>n+c.relation,0)/S.overseas.countries.length)+'</b>';
    $("c-ap").textContent=S.ap;$("btn-end").textContent=S.actions.length?"海外指示済み（"+S.actions.length+"件）・ターン進行":"海外ターン進行";
    const input=$("action-input");if(input)input.placeholder="海外の国名と行動を入力…（例：アメリカと協力協定を結ぶ）";
-   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";updateWorldClockUI();return;
+   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";refreshOverseasNotificationButton();updateWorldClockUI();return;
   }
   const troopChip=$("c-troops")?.parentElement;if(troopChip)troopChip.style.display="";
   const state=document.querySelector(".top-state");if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 支配 <b id="c-own">'+playerTiles().length+'</b><span class="muted">/47</span>';
@@ -3995,6 +4076,7 @@ function renderHeader(){
   const moraleChip=$("c-morale")?.parentElement;if(moraleChip)moraleChip.innerHTML='民心 <b id="c-morale">'+S.morale+'</b>';
   const input=$("action-input");if(input)input.placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）";
   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🗺 ワールド";
+  refreshOverseasNotificationButton();
   $("c-turn").textContent=S.turn;
   $("c-own").textContent=playerTiles().length;
   $("c-funds").textContent=S.funds;
@@ -4365,7 +4447,8 @@ function sendOverseasChat(){
  history.push(user);input.value="";renderOverseasChat();
  const body=$("chat-body"),typing=document.createElement("div");typing.className="typing";typing.textContent="選択した勢力の代表が返答を考えています…";body.appendChild(typing);
  Promise.resolve(overseasAIReply(country,faction,history)).then(answer=>{
-  history.push({who:"them",text:answer,day:S.day});
+  const incoming={who:"them",id:"overseas_reply_"+Date.now().toString(36),text:answer,day:S.day};history.push(incoming);
+  pushOverseasNotification(overseasFactionDisplayName(country,faction)+"から返信",answer,{countryId:country.id,factionId:factionId,messageId:incoming.id,kind:"message"});
   const liveCountry=S.overseas?.countries?.find(c=>c.id===country.id),liveFaction=liveCountry?.fragments?.find(f=>f.id===faction.id);
   if(/協力|交流|合意|前向き/.test(answer)&&liveCountry&&liveFaction){
    liveCountry.relation=clamp(liveCountry.relation+1,-100,100);liveFaction.relationship=clamp(liveFaction.relationship+3,-100,100);
