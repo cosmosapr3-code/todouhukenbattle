@@ -459,6 +459,10 @@ svg#map{max-height:100%;overflow:visible}
 /* Overseas chapter */
 .world-land{fill:#c7d6c4;stroke:#93a99c;stroke-width:1.8;stroke-linejoin:round;opacity:.92}
 .world-map-label{font-size:13px;fill:#82938a;text-anchor:middle;letter-spacing:.15em;pointer-events:none}
+.world-overview-wrap{margin:0 0 14px;padding:10px;border:1px solid #d8c9ad;border-radius:9px;background:#f5f0e5}
+.world-overview-title{font-size:12px;font-weight:700;color:#705637;margin:0 0 7px}
+#world-overview-map{display:block;width:100%;height:auto;min-height:190px;max-height:390px;background:#dce9e5;border:1px solid #c5d3ca;border-radius:7px}
+.world-overview-status{font-size:10px;color:#76684f;margin-top:5px}
 .world-country{cursor:pointer;outline:none}
 .world-country .world-country-shape{stroke:#73877e;stroke-width:.75;stroke-linejoin:round;vector-effect:non-scaling-stroke;transition:fill 1.8s ease,stroke 1.2s ease,opacity 1.2s ease}
 .world-country.selected .world-country-shape{stroke:#fff2b5;stroke-width:2.2}
@@ -961,6 +965,41 @@ const HISTORIC_PEAK_NAMES={
 const WORLD_MAP_LEGACY_IDS={"840":"usa","124":"canada","484":"mexico","076":"brazil","826":"uk","250":"france","276":"germany","643":"russia","818":"egypt","356":"india","156":"china","410":"south-korea","158":"taiwan","704":"vietnam","764":"thailand","608":"philippines","360":"indonesia","036":"australia","392":"japan"};
 const WORLD_MAP_NAME_JA={"United States of America":"アメリカ","United Kingdom":"イギリス","South Korea":"韓国","North Korea":"北朝鮮","Russia":"ロシア","China":"中国","Taiwan":"台湾","Czechia":"チェコ","Iran":"イラン","Côte d'Ivoire":"コートジボワール","Dem. Rep. Congo":"コンゴ民主共和国","Central African Rep.":"中央アフリカ共和国","S. Sudan":"南スーダン","Dominican Rep.":"ドミニカ共和国","Bosnia and Herz.":"ボスニア・ヘルツェゴビナ","eSwatini":"エスワティニ","Solomon Is.":"ソロモン諸島","Marshall Is.":"マーシャル諸島","N. Mariana Is.":"北マリアナ諸島","U.S. Virgin Is.":"米領バージン諸島","Br. Indian Ocean Ter.":"英領インド洋地域","Falkland Is.":"フォークランド諸島","Cayman Is.":"ケイマン諸島","British Virgin Is.":"英領バージン諸島","Turks and Caicos Is.":"タークス・カイコス諸島","Pitcairn Is.":"ピトケアン諸島","St. Vin. and Gren.":"セントビンセント・グレナディーン","St. Kitts and Nevis":"セントクリストファー・ネービス","São Tomé and Principe":"サントメ・プリンシペ","Micronesia":"ミクロネシア連邦"};
 let WORLD_MAP_FEATURES=[],WORLD_MAP_LOADING=null,WORLD_MAP_META_BY_NUM=new Map(),WORLD_MAP_LOAD_ERROR="";
+function loadWorldMapScript(url){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src=url;script.async=false;
+  script.onload=()=>resolve(true);
+  script.onerror=()=>reject(new Error("ライブラリの読み込みに失敗: "+url));
+  document.head.appendChild(script);
+ });
+}
+async function loadWorldMapLibrary(urls,check){
+ if(check())return true;
+ let lastError=null;
+ for(const url of urls){
+  try{await loadWorldMapScript(url);if(check())return true;}
+  catch(error){lastError=error;console.warn(error);}
+ }
+ throw lastError||new Error("地図ライブラリを読み込めません");
+}
+async function ensureWorldMapLibraries(){
+ await loadWorldMapLibrary([
+  "https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js",
+  "https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"
+ ],()=>!!window.topojson&&typeof window.topojson.feature==="function");
+ if(!window.d3||typeof window.d3.geoNaturalEarth1!=="function"||typeof window.d3.geoPath!=="function"){
+  await loadWorldMapLibrary([
+   "https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js",
+   "https://unpkg.com/d3-array@3/dist/d3-array.min.js"
+  ],()=>!!window.d3);
+  await loadWorldMapLibrary([
+   "https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js",
+   "https://unpkg.com/d3-geo@3/dist/d3-geo.min.js"
+  ],()=>!!window.d3&&typeof window.d3.geoNaturalEarth1==="function"&&typeof window.d3.geoPath==="function");
+ }
+ if(!window.topojson?.feature||!window.d3?.geoNaturalEarth1||!window.d3?.geoPath)throw new Error("世界地図の描画ライブラリが揃っていません");
+}
 function makeOverseasFragments(base){
  const palette=Array.isArray(base.palette)?base.palette:[];
  return OVERSEAS_FACTION_BLUEPRINT.map((f,i)=>({
@@ -1022,8 +1061,7 @@ function loadWorldCountryMap(){
  WORLD_MAP_LOAD_ERROR="";
  WORLD_MAP_LOADING=(async()=>{
   try{
-   if(!window.topojson||typeof window.topojson.feature!=="function")throw new Error("TopoJSONライブラリを読み込めません");
-   if(!window.d3||typeof window.d3.geoNaturalEarth1!=="function"||typeof window.d3.geoPath!=="function")throw new Error("D3の地図ライブラリを読み込めません（d3-array / d3-geo）");
+   await ensureWorldMapLibraries();
    let topology=null,lastError=null;
    const dataUrls=[
     "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",
@@ -1086,6 +1124,7 @@ function loadWorldCountryMap(){
     S.overseas.log.unshift({turn:S.overseas.turn,text:"世界地図を読み込み、"+features.length+"か国・地域の輪郭を表示しました。"});
     renderAll();save();
    }else if(S){ensureOverseasState();}
+   if($("m-stats")?.classList.contains("open"))renderWorldMapPreview($("world-overview-map"));
    return true;
   }catch(error){
    WORLD_MAP_LOAD_ERROR=String(error?.message||error||"世界地図の読み込みに失敗しました");
@@ -1101,9 +1140,48 @@ function loadWorldCountryMap(){
  return WORLD_MAP_LOADING;
 }
 function retryWorldCountryMap(){
- WORLD_MAP_LOAD_ERROR="";
- WORLD_MAP_LOADING=null;
+ WORLD_MAP_LOAD_ERROR="";WORLD_MAP_LOADING=null;
  return loadWorldCountryMap();
+}
+function renderWorldMapPreview(svg){
+ if(!svg)return;
+ if(!WORLD_MAP_FEATURES.length){
+  svg.setAttribute("viewBox","0 0 1000 580");
+  const message=WORLD_MAP_LOAD_ERROR?"読み込み失敗：クリックで再試行":"世界地図を読み込み中…";
+  svg.innerHTML='<rect width="1000" height="580" fill="#dce9e5"/><text x="500" y="290" text-anchor="middle" fill="#516b61" font-size="23">'+esc(message)+'</text>';
+  const status=$("world-overview-status");if(status)status.textContent=message;
+  if(WORLD_MAP_LOAD_ERROR)svg.onclick=()=>{svg.onclick=null;retryWorldCountryMap();};
+  else if(!WORLD_MAP_LOADING)loadWorldCountryMap();
+  return;
+ }
+ const countries=S?.phase==="overseas"&&Array.isArray(S.overseas?.countries)?S.overseas.countries:OVERSEAS_COUNTRY_DATA;
+ const byMapId=new Map(countries.filter(c=>c.mapNumericId).map(c=>[String(c.mapNumericId).padStart(3,"0"),c]));
+ const collection={type:"FeatureCollection",features:WORLD_MAP_FEATURES};
+ const projection=window.d3.geoNaturalEarth1().fitExtent([[8,10],[992,570]],collection),path=window.d3.geoPath(projection);
+ let out='<rect width="1000" height="580" fill="#dce9e5"/>';
+ WORLD_MAP_FEATURES.forEach(feature=>{
+  const code=String(feature.id).padStart(3,"0"),country=byMapId.get(code);
+  if(!country)return;
+  const pathData=path(feature);if(!pathData)return;
+  let fill=country.palette?.[0]||"#8caa94";
+  if(Array.isArray(country.fragments)&&country.fragments.length){
+   const leading=country.fragments.slice().sort((a,b)=>(b.control||0)-(a.control||0))[0];fill=leading?.color||fill;
+  }
+  if(country.annexedBy==="japan"||country.playerCountry)fill="#b4553f";
+  else if(country.annexedBy){
+   const owner=countries.find(item=>item.id===country.annexedBy);
+   fill=owner?(owner.fragments?.slice().sort((a,b)=>(b.control||0)-(a.control||0))[0]?.color||owner.palette?.[0]||fill):fill;
+  }
+  out+='<g><title>'+esc(overseasDisplayName(country))+'</title><path d="'+pathData+'" fill="'+fill+'" stroke="#73877e" stroke-width=".65" stroke-linejoin="round" fill-rule="evenodd"/>';
+  if(window.d3.geoArea(feature)>.005){
+   const xy=projection(window.d3.geoCentroid(feature));
+   if(xy&&xy.every(Number.isFinite))out+='<text x="'+xy[0]+'" y="'+xy[1]+'" text-anchor="middle" font-size="8" font-weight="700" fill="#263a33" stroke="#eaf0e8" stroke-width="2" paint-order="stroke">'+esc(overseasMapName(country))+'</text>';
+  }
+  out+='</g>';
+ });
+ svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;
+ const status=$("world-overview-status");if(status)status.textContent="全世界 "+WORLD_MAP_FEATURES.length+"の国・地域の輪郭を表示中";
+ svg.onclick=null;
 }
 function overseasFactionLabel(country,faction){
  if(!country||!faction)return "代表勢力";
@@ -3878,14 +3956,15 @@ async function retryFailedOverseasChat(countryId,factionId,errorId){
 
 function openOverseasStats(){
  ensureOverseasState();const partners=overseasPartners().length;
- $("stats-body").innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px"><b>協力国 '+partners+'/'+OVERSEAS_GOAL+'</b><b>国際予算 '+S.overseas.funds+'億</b></div>'+
+ $("stats-body").innerHTML='<div class="world-overview-wrap"><div class="world-overview-title">🌍 全世界の国境地図</div><svg id="world-overview-map" viewBox="0 0 1000 580" role="img" aria-label="世界全体の国境地図"></svg><div class="world-overview-status" id="world-overview-status">世界地図を読み込み中…</div></div>'+
+ '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px"><b>協力国 '+partners+'/'+OVERSEAS_GOAL+'</b><b>国際予算 '+S.overseas.funds+'億</b></div>'+
  '<table class="st"><thead><tr><th>国</th><th>関係</th><th>影響力</th><th>経済</th><th>状態</th></tr></thead><tbody>'+
  S.overseas.countries.slice().sort((a,b)=>Number(b.partner)-Number(a.partner)||b.relation-a.relation).map(c=>
-  '<tr><td>'+(c.historicalForm==="nazi-germany"?"⚠️":c.flag)+' <b>'+esc(overseasDisplayName(c))+'</b></td><td class="num">'+Math.round(c.relation)+'</td><td class="num">'+Math.round(c.influence)+'</td><td class="num">'+Math.round(c.economy)+'</td><td>'+(c.partner?"協定締結":"交渉中")+'</td></tr>'
- ).join("")+'</tbody></table><div class="dim" style="font-size:10.5px;margin-top:10px">世界18か国のうち12か国と協力協定を結ぶと海外編クリアです。</div>';
+  '<tr><td>'+(c.historicalForm==="nazi-germany"?"⚠️":c.flag)+' <b>'+esc(overseasDisplayName(c))+'</b></td><td class="num">'+Math.round(c.relation)+'</td><td class="num">'+Math.round(c.influence)+'</td><td class="num">'+Math.round(c.economy)+'</td><td>'+(c.partner?"協定締結":c.eliminated?"消滅":"交渉中")+'</td></tr>'
+ ).join("")+'</tbody></table>';
+ renderWorldMapPreview($("world-overview-map"));
  openModal("m-stats");
 }
-
 /* ---------- モーダル ---------- */
 function openModal(id){ $(id).classList.add("open"); }
 function closeModal(id){
@@ -3964,6 +4043,7 @@ function openStats(){
   const mine=bl.find(b=>b.owner===S.player)||{tiles:playerTiles().length,mil:0,eco:0,power:1};
   const maxP=Math.max(...bl.map(b=>b.power),1);
   $("stats-body").innerHTML=`
+    <div class="world-overview-wrap"><div class="world-overview-title">🌍 全世界の国境地図</div><svg id="world-overview-map" viewBox="0 0 1000 580" role="img" aria-label="世界全体の国境地図"></svg><div class="world-overview-status" id="world-overview-status">世界地図を読み込み中…</div></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px">
       <div><span class="dim">自陣営（同盟国含む）</span> <b>${playerTiles().length}</b>/47</div>
       <div><span class="dim">資金</span> <b>${S.funds}</b>億</div>
@@ -3981,6 +4061,7 @@ function openStats(){
         <td><div class="bar"><i style="width:${Math.round(b.power/maxP*100)}%"></i></div></td></tr>`;}).join("")}
     </tbody></table>
     <div class="dim" style="font-size:10.5px;margin-top:10px">全47県中、${bl.length}勢力が生き残っている。</div>`;
+  renderWorldMapPreview($("world-overview-map"));
   openModal("m-stats");
 }
 
