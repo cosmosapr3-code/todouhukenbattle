@@ -992,7 +992,7 @@ async function ensureWorldMapLibraries(){
   await loadWorldMapLibrary([
    "https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js",
    "https://unpkg.com/d3-array@3/dist/d3-array.min.js"
-  ],()=>!!window.d3);
+  ],()=>typeof window.d3?.Adder==="function");
   await loadWorldMapLibrary([
    "https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js",
    "https://unpkg.com/d3-geo@3/dist/d3-geo.min.js"
