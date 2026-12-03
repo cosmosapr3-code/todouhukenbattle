@@ -1586,6 +1586,7 @@ function findOverseasCountry(text){
 function overseasOrderType(text){
  const t=String(text||"");
  if(/独立を支援|独立支援|解放を支援/.test(t))return "independence";
+ if(/戦争.*(妨害|邪魔|仲裁)|戦い.*(妨害|邪魔|仲裁)|戦闘.*(妨害|邪魔|仲裁)|戦線.*(妨害|邪魔|仲裁)/.test(t))return "intervene";
  if(/攻めない|攻め込まない|侵攻しない|侵略しない|攻撃しない|開戦しない|宣戦しない/.test(t))return "diplomacy";
  if(/攻め込|攻める|侵攻|侵略|宣戦|開戦|軍事行動|攻撃|占領|武力行使/.test(t))return "war";
  if(/最盛期|歴史体制|歴史国家|帝国に戻|王国に戻|王朝に戻|時代に戻|復活|再興|復古|ソ連に|大英帝国に/.test(t))return "historic";
@@ -1597,7 +1598,17 @@ function overseasOrderType(text){
 }
 function overseasOrderLabel(text){
  const c=findOverseasCountry(text),kind=overseasOrderType(text);
- return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":kind==="independence"?"独立支援・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",independence:"独立回復支援",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+ return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":kind==="independence"?"独立支援・":kind==="intervene"?"戦争介入・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",independence:"独立回復支援",intervene:"戦況への介入",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+}
+function queueOverseasSpecialAction(countryId,kind,mode=""){
+ ensureOverseasState();
+ if(S.ap<=0){toast("行動力が足りません。次のターンに指示してください。");return;}
+ const c=S.overseas.countries.find(x=>x.id===String(countryId));
+ if(!c||!overseasCountryAlive(c)){toast("対象国が見つかりません。");return;}
+ const text=kind==="independence"?overseasDisplayName(c)+"の独立を支援":
+  kind==="intervene"?(mode==="disrupt"?overseasDisplayName(c)+"の戦争を妨害・仲裁":overseasDisplayName(c)+"側を支援して戦争に介入"):overseasDisplayName(c)+"への指示";
+ S.actions.push({text,label:overseasOrderLabel(text),overseas:true,countryId:c.id,kind,interventionMode:mode});
+ S.ap--;toast(text+"を準備しました。");renderAll();save();
 }
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
@@ -1632,6 +1643,30 @@ function applyOverseasOrder(action,events){
   const line=overseasDisplayName(c)+"："+body;
   S.overseas.log.unshift({turn:S.overseas.turn,text:line});S.log.push({day:S.day,turn:S.turn,txt:esc(line)});
   events.push({cap:line,body:body,e:"⚔"});return;
+ }
+ if(kind==="intervene"){
+  const wars=(S.overseas.wars||[]).filter(w=>w&&w.active!==false&&(w.leftId===c.id||w.rightId===c.id));
+  if(!wars.length){events.push({cap:overseasDisplayName(c)+"が参加している進行中の戦線はありません。"});return;}
+  const cost=32;if(S.overseas.funds<cost){events.push({cap:"戦争への介入は予算不足です。国際予算32億が必要です。"});return;}
+  S.overseas.funds-=cost;
+  const mode=action.interventionMode||(/妨害|邪魔|仲裁|停戦|中断/.test(action.text)?"disrupt":"support");
+  const w=wars.sort((a,b)=>(Number(b.intensity)||0)-(Number(a.intensity)||0))[0];
+  if(mode==="disrupt"){
+   w.interferenceUntilTurn=Math.max(Number(w.interferenceUntilTurn)||0,S.overseas.turn+3);
+   w.front=50+(Number(w.front||50)-50)*.52;
+   w.trucePressure=clamp((Number(w.trucePressure)||0)+38,0,100);
+   let line=overseasDisplayName(c)+"が参加する戦線に第三者として介入。戦況の変化を抑え、停戦交渉を促した。";
+   if(w.trucePressure>=70){w.active=false;w.armistice=true;line+=" 双方が一時停戦に合意した。";}
+   S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🕊"});return;
+  }
+  const isLeft=w.leftId===c.id;
+  w.front=clamp((Number(w.front)||50)+(isLeft?18:-18),4,96);
+  w.interventionSupportSide=c.id;w.interventionSupportUntilTurn=S.overseas.turn+3;
+  c.relation=clamp(c.relation+14,-100,100);
+  const other=S.overseas.countries.find(x=>x.id===(isLeft?w.rightId:w.leftId));
+  if(other)other.relation=clamp(other.relation-10,-100,100);
+  const line="日本が"+overseasDisplayName(c)+"側を支援し、"+overseasDisplayName(other)+"との戦況に介入。抽象的な戦況判定で支援側が有利になった。";
+  S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"⚔"});return;
  }
  if(kind==="independence"){
   if(!c.annexedBy||Number(c.occupationPercent)<95){events.push({cap:overseasDisplayName(c)+"は現在、独立支援を必要とする占領状態ではありません。"});return;}
@@ -1791,7 +1826,9 @@ function advanceOverseasWorldConflict(events){
   const historicDriveA=a.historicalForm?(a.historicalForm==="nazi-germany"?2.0:1.7):1;
   const historicDriveB=b.historicalForm?(b.historicalForm==="nazi-germany"?2.0:1.7):1;
   const baseSwing=((pa-pb)/Math.max(1,pa+pb))*34+(overseasAggressionScore(a)-overseasAggressionScore(b))*8.5+rnd(-3,3);
-  const swing=baseSwing*historicDriveA/historicDriveB;
+  const disrupted=Number(w.interferenceUntilTurn||0)>=o.turn;
+  const supportBonus=Number(w.interventionSupportUntilTurn||0)>=o.turn?(w.interventionSupportSide===a.id?6:w.interventionSupportSide===b.id?-6:0):0;
+  const swing=(baseSwing*historicDriveA/historicDriveB+supportBonus)*(disrupted?.22:1);
   w.front=clamp((Number(w.front)||50)+swing,4,96);w.rounds=(Number(w.rounds)||0)+1;w.active=true;
   a.relation=clamp(a.relation-.28,-100,100);b.relation=clamp(b.relation-.28,-100,100);
   const leadingSide=w.front>=50?a:b,defendingSide=w.front>=50?b:a;
@@ -4247,6 +4284,7 @@ function startChatWith(id){
   focusChat();
 }
 function renderChatHead(){
+  const overseasActions=$("overseas-chat-actions");if(overseasActions&&(!S||S.phase!=="overseas"))overseasActions.style.display="none";
   if(S&&S.phase==="overseas"){renderOverseasChatHead();return;}
   const el=$("chat-head");
   if(SEL===null){
@@ -4314,6 +4352,19 @@ function startOverseasChat(id,factionId="central"){
   :"こんにちは。"+display+"の代表です。"+overseasFactionProfile(country,faction)+" 今日はどんな話をしましょうか？"});
  closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();focusChat();save();
 }
+function renderOverseasChatActions(country){
+ const actions=$("overseas-chat-actions");if(!actions)return;
+ let html="";
+ const id=String(country.id);
+ const activeWars=(S.overseas.wars||[]).filter(w=>w&&w.active!==false&&(w.leftId===id||w.rightId===id));
+ if(country.annexedBy&&Number(country.occupationPercent)>=95)
+  html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'independence\')">🕊 独立を支援</button>';
+ if(activeWars.length){
+  html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'support\')">⚔ この国側を支援</button>'+
+   '<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'disrupt\')">✋ 戦いを妨害・仲裁</button>';
+ }
+ actions.innerHTML=html;actions.style.display=html?"flex":"none";
+}
 function renderOverseasChatHead(){
  ensureOverseasState();
  const country=S.overseas.countries.find(c=>c.id===S.overseas.selected),el=$("chat-head");
@@ -4325,6 +4376,7 @@ function renderOverseasChatHead(){
   '<div class="chat-identity"><div class="nm">'+esc(title)+'</div><div class="sub">'+esc(status)+' ／ 国内3勢力</div></div>'+
   '<button class="btn sm chat-pick" onclick="openOverseasChatPicker()">勢力を選ぶ</button>'+
   (faction.alliedWithPlayer?'<button class="btn sm" onclick="openAllianceGroups()">グループ登録</button>':'<button class="btn sm" onclick="proposeOverseasFactionAlliance()">同盟を提案</button>');
+ renderOverseasChatActions(country);
 }
 function renderOverseasChat(){
  ensureOverseasState();
