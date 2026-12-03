@@ -1144,8 +1144,8 @@ function startOverseasPhase(){
   selected:"south-korea",selectedFaction:"central",turn:1,goal:OVERSEAS_GOAL,log:[],historicalEvents:[],playerWars:[],worldWarTurns:0,conquests:0,completed:false,startedAtTurn:S.turn
  };
  ensureOverseasState();S.overseasAnnouncementPending=true;
- S.overseas.log.unshift({turn:S.turn,text:"日本統一を達成。世界18か国がそれぞれ3勢力に分裂し、国内紛争と18の国際戦線が続く世界編が始まった。"});
- S.scenes.unshift({t:"世界編 開幕",e:"🌏",art:"war",cap:"日本の統一後、世界は18か国・54勢力に分裂。各国の内戦と国境を越える戦争が続く。歴史的な大国体制が難易度に応じて再興することもある。"});
+ S.overseas.log.unshift({turn:S.turn,text:"日本統一を達成。世界各国がそれぞれ3勢力に分裂し、国内紛争と国際戦線が続く世界編が始まった。"});
+ S.scenes.unshift({t:"世界編 開幕",e:"🌏",art:"war",cap:"日本の統一後、世界各国が複数勢力に分裂。各地の内戦と国境を越える戦争が続く。歴史的な大国体制が難易度に応じて再興することもある。"});
  S.sceneIdx=0;S.log.unshift({day:S.day,turn:S.turn,txt:"<b>世界編 開幕。</b>世界各地で分裂と戦争が続く時代に入った。"});SEL=null;
  S.objective="分裂した世界で外交・経済を進めながら、継続する戦争と各国の内戦に対応する";
  const first=OVERSEAS_COUNTRY_DATA.find(c=>c.id==="south-korea");
@@ -1155,7 +1155,7 @@ function showOverseasIntro(){
  if(!$("m-overseas-intro")||!S||!S.overseasAnnouncementPending)return;
  S.overseasAnnouncementPending=false;
  const body=$("overseas-intro-body");
- if(body)body.innerHTML='<div class="overseas-intro-globe">🌏</div><h2>世界編 開幕</h2><p>世界18か国は、それぞれ3つの勢力に分裂しました。</p><p>54勢力による国内紛争に加え、18の国際戦線で激しい勢力争いが続きます。戦線が決着しても新たな攻防が始まり、世界の争いは止まりません。</p><p>難易度に応じた確率で、ソビエト連邦やナチス・ドイツ体制など、歴史上の大国体制が再興する架空イベントも発生します。</p><div class="overseas-intro-stat">開始時：18か国 ／ 54勢力 ／ 継続戦線18</div>';
+ if(body)body.innerHTML='<div class="overseas-intro-globe">🌏</div><h2>世界編 開幕</h2><p>世界中の国・地域がそれぞれ3つの勢力に分裂しました。</p><p>各地の国内紛争と国際戦線が続き、戦線が決着しても新たな攻防が始まります。</p><p>難易度に応じた確率で、ソビエト連邦やナチス・ドイツ体制など、歴史上の大国体制が再興する架空イベントも発生します。</p><div class="overseas-intro-stat">開始時：全世界の国・地域 ／ 各国3勢力 ／ 内戦・国際戦線が継続</div>';
  openModal("m-overseas-intro");save();
 }
 function findOverseasCountry(text){
@@ -1279,7 +1279,7 @@ function advanceOverseasWorldConflict(events){
  });
  (o.playerWars||[]).forEach(w=>{
   if(!w||w.active===false)return;
-  const target=byId.get(w.targetId);if(!target){w.active=false;return;}
+  const target=byId.get(w.targetId);if(!target||!overseasCountryAlive(target)){w.active=false;return;}
   const difficultyScale=({easy:1.22,normal:1,hard:.91,veryhard:.82,nightmare:.74})[S.difficulty]||1;
   const ownPower=Number(o.playerPower)||120;
   const targetPower=Math.max(35,(Number(target.military)||Number(target.economy)||50)*.72);
@@ -1363,7 +1363,7 @@ function renderOverseasTimeline(){
   const a=o.countries.find(c=>c.id===w.leftId),b=o.countries.find(c=>c.id===w.rightId);
   return a&&b?'<div class="overseas-war-row"><b>'+esc(overseasDisplayName(a))+' × '+esc(overseasDisplayName(b))+'</b><span>前線 '+Math.round(w.front)+'% ／ '+w.rounds+'ターン</span></div>':"";
  }).join("")+(o.playerWars||[]).map(w=>{const target=o.countries.find(c=>c.id===w.targetId);return target?'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+(w.active===false?"主導権掌握":"進行度 "+Math.round(w.progress||0)+"%")+' ／ '+(w.turns||0)+'ターン</span></div>':"";}).join("");
- $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界18か国はそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
+ $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界中の国・地域がそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
  '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
  '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
  '<div class="overseas-progress"><i style="width:'+Math.round(Math.min(OVERSEAS_GOAL,partners)/OVERSEAS_GOAL*100)+'%"></i></div>'+
@@ -1391,7 +1391,7 @@ function renderOverseasMap(svg){
  WORLD_MAP_FEATURES.forEach(feature=>{
   const code=String(feature.id).padStart(3,"0"),c=byMapId.get(code);if(!c)return;
   const pathData=path(feature);if(!pathData)return;
-  const selected=c.id===S.overseas.selected,eliminated=!overseasCountryAlive(c);
+  const selected=c.id===S.overseas.selected,eliminated=!!c.eliminated,playerCountry=!!c.playerCountry;
   let fill=overseasResolveMapColor(c,S.overseas.countries);
   const pct=clamp(Number(c.occupationPercent)||0,0,100);
   const attacker=c.occupiedBy==="japan"?"#b4553f":overseasCountryMapColor(S.overseas.countries.find(x=>x.id===c.occupiedBy));
@@ -1405,7 +1405,7 @@ function renderOverseasMap(svg){
   }
   const conqueror=c.annexedBy==="japan"?"日本":(S.overseas.countries.find(x=>x.id===c.annexedBy)?.name||"獲得国");
   const title=overseasDisplayName(c)+(eliminated?" ／ 独立国として消滅・領土は"+conqueror+"側へ":(pct>0?" ／ 領土変化 "+Math.round(pct)+"%":" ／ 国内3勢力"));
-  out+='<g class="world-country '+(selected?"selected ":"")+(eliminated?"eliminated":"")+'" data-country="'+c.id+'"><title>'+esc(title)+' ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title>'+
+  out+='<g class="world-country '+(selected?"selected ":"")+(eliminated?"eliminated ":"")+(playerCountry?"player-country":"")+'" data-country="'+c.id+'"><title>'+esc(title)+' ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title>'+
    '<path class="world-country-shape" d="'+pathData+'" fill="'+fill+'" fill-rule="evenodd"/>';
   if(!eliminated&&d3.geoArea(feature)>.0045){
    const xy=projection(d3.geoCentroid(feature));
@@ -1415,7 +1415,7 @@ function renderOverseasMap(svg){
  });
  out=out.replace('<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/>','<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/><defs>'+gradients.join("")+'</defs>');
  svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();
- svg.querySelectorAll(".world-country:not(.eliminated)").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
+ svg.querySelectorAll(".world-country:not(.eliminated):not(.player-country)").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
  const badge=$("map-status");if(badge){badge.textContent="全世界 "+WORLD_MAP_FEATURES.length+"地域 ／ 独立 "+alive.length+"か国 ／ "+overseasActiveWarCount()+"戦線";badge.classList.add("overseas-map-status");}
  const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 世界の戦況";
 }
