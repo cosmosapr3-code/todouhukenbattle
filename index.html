@@ -1286,7 +1286,7 @@ function updateJapanEmpireMission(events=[]){
  o.japanEmpire=true;o.japanEmpireDeclaredTurn=Number(o.turn)||1;
  const japan=o.countries.find(c=>c.playerCountry&&c.id==="japan");
  if(japan){japan.historicalForm="peak-japan";japan.military=clamp((Number(japan.military)||100)*1.65,10,900);japan.economy=clamp((Number(japan.economy)||50)+18,0,150);}
- const line="ミッション達成。対象地域をすべて掌握し、日本は「ダイニホンテイコク」へ変化した。強国との協力・裏切り、平和志向国からの警戒と対抗戦線が活発になる。";
+ const line="ミッション達成。対象地域をすべて掌握し、日本は「大日本帝国」へ変化した。強国との協力・裏切り、平和志向国からの警戒と対抗戦線が活発になる。";
  o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏯"});return true;
 }
 function recordOverseasAttackDialogue(defender,attacker,war,progress,mode,events){
