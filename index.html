@@ -1331,6 +1331,22 @@ function processOverseasIndependence(events){
   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🕊"});
  });
 }
+function beginOverseasCaptureAnimation(country,attackerId,previousPercent){
+ if(!country||!S?.overseas)return;
+ const oldColor=overseasResolveMapColor(country,S.overseas.countries);
+ const attacker=S.overseas.countries.find(x=>x.id===attackerId);
+ country.capturePreviousColor=oldColor;
+ country.captureNextColor=attackerId==="japan"?"#b4553f":overseasCountryMapColor(attacker);
+ country.capturePreviousPercent=clamp(Number(previousPercent)||0,0,100);
+ country.captureAnimationActive=true;country.captureAnimationAt=Date.now();
+ country.captureAnimationSeq=(Number(country.captureAnimationSeq)||0)+1;
+ const seq=country.captureAnimationSeq,id=country.id;
+ setTimeout(()=>{
+  const live=S?.overseas?.countries?.find(x=>x.id===id);
+  if(!live||live.captureAnimationSeq!==seq)return;
+  live.captureAnimationActive=false;live.captureAnimationAt=0;save();
+ },3100);
+}
 function overseasCountryMapColor(country){
  if(!country||country.playerCountry||country.annexedBy==="japan")return "#b4553f";
  const faction=(country.fragments||[]).slice().sort((a,b)=>(b.control||0)-(a.control||0))[0];
@@ -1524,7 +1540,7 @@ function ensureOverseasState(){
    mapNumericId:base.mapNumericId||p.mapNumericId||null,mapEnglishName:base.mapEnglishName||p.mapEnglishName||"",
    playerCountry:!!base.playerCountry||!!p.playerCountry,
    occupationPercent:clamp(p.underJapaneseControl?100:(Number(p.occupationPercent)||0),0,100),capturePreviousPercent:clamp(Number(p.capturePreviousPercent)||0,0,100),
-   occupiedBy:String(p.occupiedBy||(p.underJapaneseControl?"japan":"")),annexedBy:String(p.annexedBy||(p.underJapaneseControl?"japan":"")),eliminated:false,underJapaneseControl:!!p.underJapaneseControl,occupationTurns:Math.max(0,Number(p.occupationTurns)||0),independenceSupport:clamp(Number(p.independenceSupport)||0,0,100),
+   occupiedBy:String(p.occupiedBy||(p.underJapaneseControl?"japan":"")),annexedBy:String(p.annexedBy||(p.underJapaneseControl?"japan":"")),eliminated:false,underJapaneseControl:!!p.underJapaneseControl,occupationTurns:Math.max(0,Number(p.occupationTurns)||0),independenceSupport:clamp(Number(p.independenceSupport)||0,0,100),captureAnimationActive:!!p.captureAnimationActive&&Date.now()-Number(p.captureAnimationAt||0)<3200,captureAnimationAt:Math.max(0,Number(p.captureAnimationAt)||0),capturePreviousColor:String(p.capturePreviousColor||""),captureNextColor:String(p.captureNextColor||""),captureAnimationSeq:Math.max(0,Number(p.captureAnimationSeq)||0),
    historicalForm:(p.historicalForm&&(OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)||p.historicalForm==="peak-"+base.id))?p.historicalForm:null,
    partner:!!p.partner
   });
@@ -1861,8 +1877,10 @@ function advanceOverseasWorldConflict(events){
     o.playerPower=clamp((Number(o.playerPower)||120)-rnd(8,15),25,900);
     line=overseasDisplayName(winner)+"が"+overseasJapanName()+"への対抗戦線で優位に立った。"+(lostHolding?overseasDisplayName(lostHolding)+"が占領から離れ、独立を回復した。":"日本側の国力と安定度が低下した。");
    }else{
-    loser.occupiedBy=winner.id;loser.capturePreviousPercent=Number(loser.occupationPercent)||0;
-    loser.occupationPercent=clamp(loser.capturePreviousPercent+(winner.historicalForm?rnd(27,39):rnd(16,27)),0,100);
+    const oldOccupation=Number(loser.occupationPercent)||0;beginOverseasCaptureAnimation(loser,winner.id,oldOccupation);
+    loser.occupiedBy=winner.id;loser.capturePreviousPercent=oldOccupation;
+    loser.occupationPercent=clamp(oldOccupation+(winner.historicalForm?rnd(27,39):rnd(16,27)),0,100);
+    o.captureFocus={countryId:loser.id,seq:String(o.turn)+"-"+String(w.id)+"-"+String(w.captures||0)};
     loser.occupationTurns=0;
     line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦況を制し、相手国土の一部を獲得。獲得側の色が地図へ広がった（領土変化 "+Math.round(loser.occupationPercent)+"%）。";
     if(loser.occupationPercent>=100){
@@ -1886,7 +1904,9 @@ function advanceOverseasWorldConflict(events){
   w.progress=clamp((Number(w.progress)||0)+progressGain,0,100);w.turns=(Number(w.turns)||0)+1;
   target.stability=clamp(target.stability-rnd(.5,1.4),0,100);
   target.economy=clamp(target.economy-rnd(.1,.35),0,150);
-  target.occupiedBy="japan";target.capturePreviousPercent=Number(target.occupationPercent)||0;target.occupationPercent=clamp(w.progress,0,100);
+  const oldOccupation=Number(target.occupationPercent)||0;beginOverseasCaptureAnimation(target,"japan",oldOccupation);
+  target.occupiedBy="japan";target.capturePreviousPercent=oldOccupation;target.occupationPercent=clamp(w.progress,0,100);
+  S.overseas.captureFocus={countryId:target.id,seq:String(S.overseas.turn)+"-"+String(w.id)+"-"+String(w.turns||0)};
   recordOverseasAttackDialogue(target,overseasJapanName(),w,w.progress,"player",events);
   if(w.progress>=100){
    w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=false;target.occupationPercent=100;target.partner=false;target.occupationTurns=0;o.conquests=(Number(o.conquests)||0)+1;
@@ -2009,21 +2029,26 @@ function renderOverseasMap(svg){
   const code=String(feature.id).padStart(3,"0"),c=byMapId.get(code);if(!c)return;
   const pathData=path(feature);if(!pathData)return;
   const selected=c.id===S.overseas.selected,eliminated=!!c.eliminated,playerCountry=!!c.playerCountry;
-  let fill=overseasResolveMapColor(c,S.overseas.countries);
+  const baseColor=overseasResolveMapColor(c,S.overseas.countries);
+  let fill=c.captureAnimationActive?(c.capturePreviousColor||baseColor):baseColor;
   const pct=clamp(Number(c.occupationPercent)||0,0,100);
-  const attacker=c.occupiedBy==="japan"?"#b4553f":overseasCountryMapColor(S.overseas.countries.find(x=>x.id===c.occupiedBy));
+  const attackerCountry=S.overseas.countries.find(x=>x.id===c.occupiedBy);
+  const attacker=c.captureAnimationActive?(c.captureNextColor||(c.occupiedBy==="japan"?"#b4553f":overseasCountryMapColor(attackerCountry))):(c.occupiedBy==="japan"?"#b4553f":overseasCountryMapColor(attackerCountry));
+  let captureOverlay="";
   if(!eliminated&&pct>0&&c.occupiedBy){
-   const gid="territory-"+c.id.replace(/[^a-z0-9_-]/gi,""),oldPct=clamp(Number(c.capturePreviousPercent)||0,0,pct);
-   gradients.push('<linearGradient id="'+gid+'" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="'+attacker+'"/>'+
-    '<stop offset="'+oldPct+'%" stop-color="'+attacker+'"><animate attributeName="offset" from="'+oldPct+'%" to="'+pct+'%" dur="1.8s" fill="freeze"/></stop>'+
-    '<stop offset="'+oldPct+'%" stop-color="'+fill+'"><animate attributeName="offset" from="'+oldPct+'%" to="'+pct+'%" dur="1.8s" fill="freeze"/></stop>'+
-    '<stop offset="100%" stop-color="'+fill+'"/></linearGradient>');
-   fill="url(#"+gid+")";
+   const clipId="capture-clip-"+c.id.replace(/[^a-z0-9_-]/gi,"");
+   const previousPct=c.captureAnimationActive?clamp(Number(c.capturePreviousPercent)||0,0,pct):0;
+   const startWidth=(previousPct/100).toFixed(4),endWidth=(pct/100).toFixed(4);
+   const animate=c.captureAnimationActive
+    ?'<animate attributeName="width" from="'+startWidth+'" to="'+endWidth+'" dur="2.8s" calcMode="spline" keyTimes="0;1" keySplines="0.42 0 0.58 1" fill="freeze"/>'
+    :"";
+   gradients.push('<clipPath id="'+clipId+'" clipPathUnits="objectBoundingBox"><rect x="0" y="0" width="'+startWidth+'" height="1">'+animate+'</rect></clipPath>');
+   captureOverlay='<path d="'+pathData+'" fill="'+attacker+'" clip-path="url(#'+clipId+')" pointer-events="none"/>';
   }
   const conqueror=c.annexedBy==="japan"?"日本":(S.overseas.countries.find(x=>x.id===c.annexedBy)?.name||"獲得国");
   const title=overseasDisplayName(c)+(pct>=100?" ／ "+(c.annexedBy==="japan"?overseasJapanName():(S.overseas.countries.find(x=>x.id===c.annexedBy)?overseasDisplayName(S.overseas.countries.find(x=>x.id===c.annexedBy)):"外国勢力"))+"の占領下・会話可能":(pct>0?" ／ 領土変化 "+Math.round(pct)+"%":" ／ 国内3勢力"));
   out+='<g class="world-country '+(selected?"selected ":"")+(eliminated?"eliminated ":"")+(playerCountry?"player-country":"")+'" data-country="'+c.id+'"><title>'+esc(title)+' ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title>'+
-   '<path class="world-country-shape" d="'+pathData+'" fill="'+fill+'" fill-rule="evenodd"/>';
+   '<path class="world-country-shape" d="'+pathData+'" fill="'+fill+'" fill-rule="evenodd"/>'+captureOverlay;
   if(!eliminated&&d3.geoArea(feature)>.0045){
    const xy=projection(d3.geoCentroid(feature));
    if(xy&&xy.every(Number.isFinite))out+='<text class="world-country-label" x="'+xy[0]+'" y="'+xy[1]+'">'+esc(overseasMapName(c))+'</text>';
@@ -2031,7 +2056,7 @@ function renderOverseasMap(svg){
   out+='</g>';
  });
  out=out.replace('<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/>','<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/><defs>'+gradients.join("")+'</defs>');
- svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();
+ svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();focusPendingWorldCapture();
  svg.querySelectorAll(".world-country:not(.eliminated):not(.player-country)").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
  const badge=$("map-status");if(badge){badge.textContent="全世界 "+WORLD_MAP_FEATURES.length+"地域 ／ 国家 "+alive.length+"か国 ／ "+overseasActiveWarCount()+"戦線";badge.classList.add("overseas-map-status");}
  const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 世界の戦況";
@@ -4056,6 +4081,36 @@ function zoomMap(factor,clientX=null,clientY=null){
  MAP_VIEW.x=anchorX-newW*px;MAP_VIEW.y=anchorY-newH*py;applyMapView();
 }
 function resetMapView(){MAP_VIEW={scale:1,x:0,y:0};applyMapView();}
+let MAP_FOCUS_ANIMATION_ID=0,LAST_CAPTURE_FOCUS_KEY="";
+function focusWorldCountry(countryId,zoom=2.35,duration=1050){
+ if(!WORLD_MAP_FEATURES.length||!window.d3||S?.phase!=="overseas")return false;
+ const country=S.overseas?.countries?.find(c=>c.id===String(countryId));
+ if(!country?.mapNumericId)return false;
+ const feature=WORLD_MAP_FEATURES.find(f=>String(f.id).padStart(3,"0")===String(country.mapNumericId).padStart(3,"0"));
+ if(!feature)return false;
+ const projection=d3.geoNaturalEarth1().fitExtent([[8,10],[992,570]],{type:"FeatureCollection",features:WORLD_MAP_FEATURES});
+ const center=projection(d3.geoCentroid(feature));if(!center||!center.every(Number.isFinite))return false;
+ const base=getMapViewDimensions(),targetScale=clamp(zoom,1.4,3.4),width=base.width/targetScale,height=base.height/targetScale;
+ const end={scale:targetScale,x:clamp(center[0]-width/2,0,base.width-width),y:clamp(center[1]-height/2,0,base.height-height)};
+ const start={scale:MAP_VIEW.scale,x:MAP_VIEW.x,y:MAP_VIEW.y};
+ const id=++MAP_FOCUS_ANIMATION_ID,startTime=performance.now();
+ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+ const step=now=>{
+  if(id!==MAP_FOCUS_ANIMATION_ID)return;
+  const t=clamp((now-startTime)/duration,0,1),e=ease(t);
+  MAP_VIEW.scale=start.scale+(end.scale-start.scale)*e;
+  MAP_VIEW.x=start.x+(end.x-start.x)*e;MAP_VIEW.y=start.y+(end.y-start.y)*e;
+  applyMapView();if(t<1)requestAnimationFrame(step);
+ };
+ requestAnimationFrame(step);return true;
+}
+function focusPendingWorldCapture(){
+ const event=S?.overseas?.captureFocus;
+ if(!event?.countryId||!event.seq||String(event.seq)===LAST_CAPTURE_FOCUS_KEY)return;
+ if(!focusWorldCountry(event.countryId))return;
+ LAST_CAPTURE_FOCUS_KEY=String(event.seq);
+}
+
 function bindMapNavigation(svg){
  if(svg.dataset.navigationBound==="1")return;
  svg.dataset.navigationBound="1";
