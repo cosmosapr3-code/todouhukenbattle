@@ -859,6 +859,50 @@ svg#map{
 }
 #chat-panel .p-head{cursor:grab}
 .map-controls{z-index:90!important}
+
+/* ===== マップ拡大縮小コントロールを画面固定にして常時表示 ===== */
+.map-controls{
+ position:fixed!important;
+ top:76px!important;
+ right:16px!important;
+ left:auto!important;
+ bottom:auto!important;
+ z-index:10000!important;
+ display:flex!important;
+ flex-direction:row!important;
+ flex-wrap:nowrap!important;
+ align-items:center!important;
+ visibility:visible!important;
+ opacity:1!important;
+ pointer-events:auto!important;
+ max-width:calc(100vw - 32px)!important;
+ box-sizing:border-box!important;
+}
+.map-controls .map-zoom-btn{
+ display:grid!important;
+ flex:0 0 29px!important;
+ width:29px!important;
+ min-width:29px!important;
+ height:30px!important;
+ visibility:visible!important;
+ opacity:1!important;
+ pointer-events:auto!important;
+}
+.map-controls .map-zoom-label{
+ display:block!important;
+ flex:0 0 42px!important;
+ min-width:42px!important;
+ visibility:visible!important;
+ opacity:1!important;
+}
+@media(max-width:760px){
+ .map-controls{
+  top:126px!important;
+  right:10px!important;
+  max-width:calc(100vw - 20px)!important;
+ }
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
