@@ -1792,7 +1792,10 @@ function ensureOverseasState(){
   japanEmpire:!!oldState.japanEmpire,japanEmpireDeclaredTurn:Math.max(0,Number(oldState.japanEmpireDeclaredTurn)||0),
   regimeRelations:oldState.regimeRelations&&typeof oldState.regimeRelations==="object"?oldState.regimeRelations:{},
   regimePacts:oldState.regimePacts&&typeof oldState.regimePacts==="object"?oldState.regimePacts:{},
-  notifications:Array.isArray(oldState.notifications)?oldState.notifications.slice(0,80):[],
+  notifications:Array.isArray(oldState.notifications)?oldState.notifications.filter(n=>{
+   if(!n||!String(n.id||"").startsWith("attack-dialogue-"))return true;
+   return (Array.isArray(oldState.playerWars)?oldState.playerWars:[]).some(w=>w&&String(w.targetId)===String(n.countryId));
+  }).slice(0,80):[],
   captureFocus:oldState.captureFocus&&typeof oldState.captureFocus==="object"?oldState.captureFocus:null
  });
 }
@@ -3606,7 +3609,7 @@ let WORLD_FX_QUEUE=[],WORLD_FX_BUSY=false;
 let OVERSEAS_TURN_EVENT_QUEUE=[],OVERSEAS_TURN_EVENT_INDEX=0,OVERSEAS_TURN_EVENT_ACTIVE=false;
 let OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false,OVERSEAS_TURN_EVENT_SAVED_VIEW=null;
 function showOverseasTurnEvents(events){
- const queue=(events||[]).filter(e=>e&&e.cap&&e.showSequence&&e.countryId&&S?.overseas?.countries?.some(c=>c.id===String(e.countryId))).slice().sort((a,b)=>Number(!!b.playerWar)-Number(!!a.playerWar)||Number(b.e==="🏳")-Number(a.e==="🏳")).slice(0,8);
+ const valid=(events||[]).filter(e=>e&&e.cap&&e.showSequence&&e.countryId&&S?.overseas?.countries?.some(c=>c.id===String(e.countryId)));const playerEvents=valid.filter(e=>e.playerWar);const queue=playerEvents.concat(valid.filter(e=>!e.playerWar).sort((a,b)=>Number(b.e==="🏳")-Number(a.e==="🏳")).slice(0,Math.max(0,8-playerEvents.length)));
  OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;
  if(!queue.length)return;
  OVERSEAS_TURN_EVENT_QUEUE=queue;OVERSEAS_TURN_EVENT_INDEX=0;OVERSEAS_TURN_EVENT_ACTIVE=true;
