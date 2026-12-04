@@ -903,6 +903,16 @@ svg#map{
  }
 }
 
+
+#overseas-turn-event{position:fixed;inset:0;z-index:12500;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(7,13,19,.74);backdrop-filter:blur(5px)}
+#overseas-turn-event.show{display:flex}
+.overseas-event-card{width:min(650px,94vw);max-height:min(82vh,720px);overflow:auto;padding:clamp(22px,4vw,38px);border:1px solid #d8b77d;border-radius:20px;background:linear-gradient(145deg,#182431,#352922);color:#fff7e9;text-align:center;box-shadow:0 28px 100px rgba(0,0,0,.55);animation:worldFxEnter .48s cubic-bezier(.2,.8,.2,1) both}
+.overseas-event-step{color:#e6c98e;font-size:11px;font-weight:800;letter-spacing:.18em}
+.overseas-event-icon{font-size:64px;line-height:1.2;margin:14px 0;filter:drop-shadow(0 0 16px rgba(255,220,150,.35))}
+.overseas-event-country{color:#f0d29a;font-size:14px;font-weight:800;margin-bottom:8px}
+.overseas-event-card h2{font-family:serif;font-size:clamp(20px,4vw,30px);line-height:1.55;margin:0 auto 12px;max-width:560px}
+.overseas-event-card p{font-size:13px;line-height:1.85;color:#f0e4cf;margin:0 auto 22px;max-width:540px}
+.overseas-event-next{min-width:190px;padding:12px 24px;font-size:14px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -1503,7 +1513,7 @@ function updateJapanEmpireMission(events=[]){
  o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏯"});return true;
 }
 function recordOverseasAttackDialogue(defender,attacker,war,progress,mode,events){
- if(!defender||!war)return false;
+ if(!defender||!war||mode!=="player")return false;
  const severity=mode==="player"?(Number(progress)||0):Math.abs((Number(progress)||50)-50)*2;
  const stage=severity>=66?2:severity>=30?1:0;
  war.lastDiplomacyStages=war.lastDiplomacyStages||{};
@@ -1541,7 +1551,7 @@ function processOverseasIndependence(events){
   c.relation=clamp(c.relation-25,-100,100);
   (o.playerWars||[]).forEach(w=>{if(w&&w.targetId===c.id&&w.active!==false){w.active=false;w.independence=true;}});
   const line=overseasDisplayName(c)+"で独立運動が成功。"+formerName+"の占領から離れ、独立を回復した。";
-  o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🕊"});
+  o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🕊",countryId:c.id,showSequence:true});
  });
 }
 function beginOverseasCaptureAnimation(country,attackerId,previousPercent){
@@ -2054,7 +2064,7 @@ function advanceOverseasWorldConflict(events){
   c.stability=clamp(c.stability-rnd(.18,.55),1,100);
   if(Math.random()<.52){
    const line=overseasDisplayName(c)+"国内で"+overseasFactionLabel(c,winner)+"が"+overseasFactionLabel(c,loser)+"を押し返し、勢力圏を拡大。";
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:c.id,showSequence:true});
   }
  });
  wars.forEach(w=>{
@@ -2072,7 +2082,7 @@ function advanceOverseasWorldConflict(events){
   w.front=clamp((Number(w.front)||50)+swing,4,96);w.rounds=(Number(w.rounds)||0)+1;w.active=true;
   a.relation=clamp(a.relation-.28,-100,100);b.relation=clamp(b.relation-.28,-100,100);
   const leadingSide=w.front>=50?a:b,defendingSide=w.front>=50?b:a;
-  recordOverseasAttackDialogue(defendingSide,leadingSide,w,w.front,"world",events);
+  /* AI同士の停戦要求はプレイヤー通知・チャットには流さない */
   if(w.front>=94||w.front<=6){
    const winner=w.front>=94?a:b,loser=winner===a?b:a;
    winner.military=clamp(winner.military+rnd(4,9)*Math.max(1,overseasAggressionScore(winner)),10,900);
@@ -2104,40 +2114,41 @@ function advanceOverseasWorldConflict(events){
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }else if(Math.random()<((a.historicalForm||b.historicalForm)?0.78:0.48)){
    const leading=w.front>=50?a:b,line=(leading.historicalForm?overseasDisplayName(leading)+"が"+overseasDisplayName(leading===a?b:a)+"への攻勢を強めた。":overseasDisplayName(a)+"・"+overseasDisplayName(b)+"間の戦線で"+overseasDisplayName(leading)+"側が攻勢を強め、前線が動いた。");
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:(leading===a?b:a).id,relatedCountryId:leading.id,showSequence:true});
   }
  });
- // 日本側の対外侵攻は同時に全戦線を進めず、登録順に1戦線ずつ処理する。
- const queuedPlayerWars=(o.playerWars||[]).filter(w=>w&&w.active!==false);
- let selectedPlayerWar=null;
- for(const queuedWar of queuedPlayerWars){
-  const queuedTarget=byId.get(queuedWar.targetId);
-  if(!queuedTarget||!overseasCountryAlive(queuedTarget)){queuedWar.active=false;continue;}
-  selectedPlayerWar={war:queuedWar,target:queuedTarget};break;
- }
- if(selectedPlayerWar){
-  const w=selectedPlayerWar.war,target=selectedPlayerWar.target;
+ // 日本が宣戦した全戦線を同じターンに進行させる。各戦線の占領％と進行％は常に一致させる。
+ (o.playerWars||[]).forEach(w=>{
+  if(!w||w.active===false)return;
+  const target=byId.get(w.targetId);
+  if(!target||!overseasCountryAlive(target)){w.active=false;return;}
+  if(target.annexedBy==="japan"||target.underJapaneseControl){
+   w.progress=100;w.active=false;w.completed=true;target.occupationPercent=100;return;
+  }
+  const mapProgress=target.occupiedBy==="japan"?clamp(Number(target.occupationPercent)||0,0,100):0;
+  w.progress=Math.max(clamp(Number(w.progress)||0,0,100),mapProgress);
   const difficultyScale=({easy:1.22,normal:1,hard:.91,veryhard:.82,nightmare:.74})[S.difficulty]||1;
   const ownPower=Number(o.playerPower)||120;
   const targetPower=Math.max(35,(Number(target.military)||Number(target.economy)||50)*.72);
-  const progressGain=clamp(7+(ownPower-targetPower)*.055+rnd(-2,3),2,15)*difficultyScale;
-  w.progress=clamp((Number(w.progress)||0)+progressGain,0,100);w.turns=(Number(w.turns)||0)+1;
-  w.lastAdvancedTurn=Number(o.turn)||0;
+  const progressGain=clamp(18+(ownPower-targetPower)*.045+rnd(2,5),12,28)*difficultyScale;
+  w.progress=clamp(w.progress+progressGain,0,100);
+  w.turns=(Number(w.turns)||0)+1;w.lastAdvancedTurn=Number(o.turn)||0;
   target.stability=clamp(target.stability-rnd(.5,1.4),0,100);
   target.economy=clamp(target.economy-rnd(.1,.35),0,150);
-  const oldOccupation=Number(target.occupationPercent)||0;beginOverseasCaptureAnimation(target,"japan",oldOccupation);
-  target.occupiedBy="japan";target.capturePreviousPercent=oldOccupation;target.occupationPercent=clamp(w.progress,0,100);
+  const oldOccupation=Number(target.occupationPercent)||0;
+  beginOverseasCaptureAnimation(target,"japan",oldOccupation);
+  target.occupiedBy="japan";target.capturePreviousPercent=oldOccupation;target.occupationPercent=w.progress;
   o.captureFocus={countryId:target.id,seq:String(o.turn)+"-"+String(w.id)+"-"+String(w.turns||0)};
   recordOverseasAttackDialogue(target,overseasJapanName(),w,w.progress,"player",events);
   if(w.progress>=100){
    w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=false;target.occupationPercent=100;target.partner=false;target.occupationTurns=0;o.conquests=(Number(o.conquests)||0)+1;
    const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。国は消滅せず、占領下でも代表と会話でき、独立回復の可能性が残る。";
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳"});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳",countryId:target.id,relatedCountryId:"japan",showSequence:true});
   }else{
    const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:target.id,relatedCountryId:"japan",showSequence:true});
   }
- }
+ });
  processOverseasIndependence(events);
  launchHistoricExpansionFronts(events);
  launchOverseasRegimeConflicts(events);
@@ -2192,13 +2203,15 @@ async function endOverseasTurn(autoTick=false){
    S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🌐"});
    S.objective="世界の継続戦争と内戦に対応しながら、国際関係を維持・発展させる";
   }
-  const summary=events.length?events.map(e=>e.cap).join("／"):"各地で内戦と国際戦争が続いている。";
-  S.scenes.unshift({t:"世界編・第"+S.overseas.turn+"ターン",e:"⚔",art:"war",cap:summary});S.scenes=S.scenes.slice(0,9);S.sceneIdx=0;
+  const turnScenes=events.filter(e=>e&&e.cap).map(e=>({t:String(e.cap).slice(0,24),e:e.e||"⚔",art:"war",cap:e.body||e.cap,countryId:e.countryId||null}));
+  if(!turnScenes.length)turnScenes.push({t:"静かな前線",e:"🌾",art:"misc",cap:"大きな戦況変化はなかった。各地で次の動きが続いている。"});
+  S.scenes=turnScenes.concat(S.scenes).slice(0,18);S.sceneIdx=0;
   S.overseas.log=S.overseas.log.slice(0,60);S.overseas.historicalEvents=S.overseas.historicalEvents.slice(0,24);
   S.turnReport={turn:resolved,nextTurn:S.turn,date:dateStr(S.day),actions:pending.map(a=>({label:a.label,text:a.text})),events:events.map(e=>({cap:e.cap})),outcome:null};
-  renderAll();save();toast("世界編 第"+S.overseas.turn+"ターンを処理しました。継続戦線"+overseasActiveWarCount()+"件");
+  OVERSEAS_TURN_EVENT_SAVED_VIEW={...MAP_VIEW};OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=true;
+  renderAll();save();showOverseasTurnEvents(events);toast("世界編 第"+S.overseas.turn+"ターンを処理しました。継続戦線"+overseasActiveWarCount()+"件");
  }catch(err){console.error("overseas turn failed",err);toast("海外編のターン処理に失敗しました。状態を保存して再試行できます。");save();}
- finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
+ finally{OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
 }
 function renderOverseasTimeline(){
  const o=S.overseas,partners=overseasPartners().length,wars=o.wars||[],empireMission=japanEmpireMissionStatus();
@@ -2209,11 +2222,9 @@ function renderOverseasTimeline(){
   return a&&b?'<div class="overseas-war-row"><b>'+esc(overseasDisplayName(a))+' × '+esc(overseasDisplayName(b))+'</b><span>前線 '+Math.round(w.front)+'% ／ '+w.rounds+'ターン</span></div>':"";
  }).join("")+(o.playerWars||[]).map(w=>{
   const target=o.countries.find(c=>c.id===w.targetId);if(!target)return"";
-  const activeList=(o.playerWars||[]).filter(x=>x&&x.active!==false),queueIndex=activeList.indexOf(w);
-  const state=w.completed?"制圧完了":w.independence?"独立回復":w.active===false?"戦線終了":queueIndex>0?"順番待ち（第"+(queueIndex+1)+"戦線）":(Number(w.turns)||0)>0?"進行度 "+Math.round(w.progress||0)+"%":"開戦準備中";
-  const turns=(w.active!==false&&queueIndex>0)?"":" ／ "+(Number(w.turns)||0)+"ターン";
-  return'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+state+turns+'</span></div>';
-}).join("");
+  const state=w.completed?"制圧完了":w.independence?"独立回復":w.active===false?"戦線終了":"進行度 "+Math.round(Math.max(Number(w.progress)||0,target.occupiedBy==="japan"?(Number(target.occupationPercent)||0):0))+"%";
+  return'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+state+' ／ '+(Number(w.turns)||0)+'ターン</span></div>';
+})
  $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界中の国・地域がそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
  '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
  '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
@@ -2283,7 +2294,7 @@ function renderOverseasMap(svg){
   out+='</g>';
  });
  out=out.replace('<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/>','<rect x="0" y="0" width="1000" height="580" fill="#dce9e5"/><defs>'+gradients.join("")+'</defs>');
- svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();focusPendingWorldCapture();
+ svg.setAttribute("viewBox","0 0 1000 580");svg.innerHTML=out;bindMapNavigation(svg);applyMapView();if(!OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE)focusPendingWorldCapture();
  svg.querySelectorAll(".world-country:not(.eliminated):not(.player-country)").forEach(g=>g.addEventListener("click",()=>startOverseasChat(g.dataset.country)));
  const badge=$("map-status");if(badge){badge.textContent="全世界 "+WORLD_MAP_FEATURES.length+"地域 ／ 国家 "+alive.length+"か国 ／ "+overseasActiveWarCount()+"戦線";badge.classList.add("overseas-map-status");}
  const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 世界の戦況";
@@ -3591,6 +3602,37 @@ function pushNews(n){ S.news.unshift(n); if(S.news.length>12)S.news.pop(); }
 
 /* ---- タイムラインの場面 ---- */
 let WORLD_FX_QUEUE=[],WORLD_FX_BUSY=false;
+
+let OVERSEAS_TURN_EVENT_QUEUE=[],OVERSEAS_TURN_EVENT_INDEX=0,OVERSEAS_TURN_EVENT_ACTIVE=false;
+let OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false,OVERSEAS_TURN_EVENT_SAVED_VIEW=null;
+function showOverseasTurnEvents(events){
+ const queue=(events||[]).filter(e=>e&&e.cap&&e.showSequence&&e.countryId&&S?.overseas?.countries?.some(c=>c.id===String(e.countryId))).slice(0,8);
+ OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;
+ if(!queue.length)return;
+ OVERSEAS_TURN_EVENT_QUEUE=queue;OVERSEAS_TURN_EVENT_INDEX=0;OVERSEAS_TURN_EVENT_ACTIVE=true;
+ const root=document.getElementById("overseas-turn-event")||document.createElement("div");
+ root.id="overseas-turn-event";document.body.appendChild(root);
+ renderOverseasTurnEvent();
+}
+function renderOverseasTurnEvent(){
+ const root=document.getElementById("overseas-turn-event");
+ if(!root)return;
+ if(OVERSEAS_TURN_EVENT_INDEX>=OVERSEAS_TURN_EVENT_QUEUE.length){
+  root.classList.remove("show");OVERSEAS_TURN_EVENT_ACTIVE=false;OVERSEAS_TURN_EVENT_QUEUE=[];
+  if(OVERSEAS_TURN_EVENT_SAVED_VIEW){MAP_VIEW={...OVERSEAS_TURN_EVENT_SAVED_VIEW};applyMapView();OVERSEAS_TURN_EVENT_SAVED_VIEW=null;}
+  return;
+ }
+ const ev=OVERSEAS_TURN_EVENT_QUEUE[OVERSEAS_TURN_EVENT_INDEX];
+ const country=S.overseas.countries.find(c=>c.id===String(ev.countryId));
+ const icon=ev.e==="🕊"?"🕊️":ev.e==="🏳"?"🏳️":"⚔️";
+ root.innerHTML='<div class="overseas-event-card"><div class="overseas-event-step">WORLD EVENT　'+(OVERSEAS_TURN_EVENT_INDEX+1)+' / '+OVERSEAS_TURN_EVENT_QUEUE.length+'</div><div class="overseas-event-icon">'+icon+'</div><div class="overseas-event-country">'+esc(country?overseasDisplayName(country):"世界の出来事")+'</div><h2>'+esc(ev.cap)+'</h2><p>'+(ev.body?esc(ev.body):"この出来事の状況を確認しています。")+'</p><button class="btn primary overseas-event-next" onclick="advanceOverseasTurnEvent()">'+(OVERSEAS_TURN_EVENT_INDEX+1<OVERSEAS_TURN_EVENT_QUEUE.length?"次の出来事へ":"ターン結果を閉じる")+'</button></div>';
+ root.classList.add("show");
+ focusWorldCountry(ev.countryId,2.55,780);
+}
+function advanceOverseasTurnEvent(){
+ if(!OVERSEAS_TURN_EVENT_ACTIVE)return;
+ OVERSEAS_TURN_EVENT_INDEX++;renderOverseasTurnEvent();
+}
 function showWorldEventEffects(events){
   const important=(events||[]).map(e=>{
     const line=String(e.cap||'');
