@@ -1794,7 +1794,7 @@ function ensureOverseasState(){
   regimePacts:oldState.regimePacts&&typeof oldState.regimePacts==="object"?oldState.regimePacts:{},
   notifications:Array.isArray(oldState.notifications)?oldState.notifications.filter(n=>{
    if(!n||!String(n.id||"").startsWith("attack-dialogue-"))return true;
-   return (Array.isArray(oldState.playerWars)?oldState.playerWars:[]).some(w=>w&&String(w.targetId)===String(n.countryId));
+   return (Array.isArray(oldState.playerWars)?oldState.playerWars:[]).some(w=>w&&String(n.id).startsWith("attack-dialogue-"+String(w.id)+"-"+String(n.countryId)+"-"));
   }).slice(0,80):[],
   captureFocus:oldState.captureFocus&&typeof oldState.captureFocus==="object"?oldState.captureFocus:null
  });
@@ -2114,7 +2114,7 @@ function advanceOverseasWorldConflict(events){
      line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"の全土を占領下に置いた。"+overseasDisplayName(loser)+"は消滅せず、代表との会話や独立交渉を続けられる。";
     }
    }
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:loser.id,relatedCountryId:winner.id,showSequence:true});
   }else if(Math.random()<((a.historicalForm||b.historicalForm)?0.78:0.48)){
    const leading=w.front>=50?a:b,line=(leading.historicalForm?overseasDisplayName(leading)+"が"+overseasDisplayName(leading===a?b:a)+"への攻勢を強めた。":overseasDisplayName(a)+"・"+overseasDisplayName(b)+"間の戦線で"+overseasDisplayName(leading)+"側が攻勢を強め、前線が動いた。");
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:(leading===a?b:a).id,relatedCountryId:leading.id,showSequence:true});
