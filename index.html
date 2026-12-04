@@ -2107,29 +2107,37 @@ function advanceOverseasWorldConflict(events){
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }
  });
- (o.playerWars||[]).forEach(w=>{
-  if(!w||w.active===false)return;
-  const target=byId.get(w.targetId);if(!target||!overseasCountryAlive(target)){w.active=false;return;}
+ // 日本側の対外侵攻は同時に全戦線を進めず、登録順に1戦線ずつ処理する。
+ const queuedPlayerWars=(o.playerWars||[]).filter(w=>w&&w.active!==false);
+ let selectedPlayerWar=null;
+ for(const queuedWar of queuedPlayerWars){
+  const queuedTarget=byId.get(queuedWar.targetId);
+  if(!queuedTarget||!overseasCountryAlive(queuedTarget)){queuedWar.active=false;continue;}
+  selectedPlayerWar={war:queuedWar,target:queuedTarget};break;
+ }
+ if(selectedPlayerWar){
+  const w=selectedPlayerWar.war,target=selectedPlayerWar.target;
   const difficultyScale=({easy:1.22,normal:1,hard:.91,veryhard:.82,nightmare:.74})[S.difficulty]||1;
   const ownPower=Number(o.playerPower)||120;
   const targetPower=Math.max(35,(Number(target.military)||Number(target.economy)||50)*.72);
   const progressGain=clamp(7+(ownPower-targetPower)*.055+rnd(-2,3),2,15)*difficultyScale;
   w.progress=clamp((Number(w.progress)||0)+progressGain,0,100);w.turns=(Number(w.turns)||0)+1;
+  w.lastAdvancedTurn=Number(o.turn)||0;
   target.stability=clamp(target.stability-rnd(.5,1.4),0,100);
   target.economy=clamp(target.economy-rnd(.1,.35),0,150);
   const oldOccupation=Number(target.occupationPercent)||0;beginOverseasCaptureAnimation(target,"japan",oldOccupation);
   target.occupiedBy="japan";target.capturePreviousPercent=oldOccupation;target.occupationPercent=clamp(w.progress,0,100);
-  S.overseas.captureFocus={countryId:target.id,seq:String(S.overseas.turn)+"-"+String(w.id)+"-"+String(w.turns||0)};
+  o.captureFocus={countryId:target.id,seq:String(o.turn)+"-"+String(w.id)+"-"+String(w.turns||0)};
   recordOverseasAttackDialogue(target,overseasJapanName(),w,w.progress,"player",events);
   if(w.progress>=100){
    w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=false;target.occupationPercent=100;target.partner=false;target.occupationTurns=0;o.conquests=(Number(o.conquests)||0)+1;
    const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。国は消滅せず、占領下でも代表と会話でき、独立回復の可能性が残る。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳"});
-  }else if(Math.random()<.85){
+  }else{
    const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔"});
   }
- });
+ }
  processOverseasIndependence(events);
  launchHistoricExpansionFronts(events);
  launchOverseasRegimeConflicts(events);
@@ -2199,7 +2207,13 @@ function renderOverseasTimeline(){
  const warRows=wars.slice().sort((a,b)=>(Number(!!b.historicExpansion)-Number(!!a.historicExpansion))||(Number(b.active!==false)-Number(a.active!==false))).slice(0,7).map(w=>{
   const a=o.countries.find(c=>c.id===w.leftId),b=o.countries.find(c=>c.id===w.rightId);
   return a&&b?'<div class="overseas-war-row"><b>'+esc(overseasDisplayName(a))+' × '+esc(overseasDisplayName(b))+'</b><span>前線 '+Math.round(w.front)+'% ／ '+w.rounds+'ターン</span></div>':"";
- }).join("")+(o.playerWars||[]).map(w=>{const target=o.countries.find(c=>c.id===w.targetId);return target?'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+(w.active===false?"主導権掌握":"進行度 "+Math.round(w.progress||0)+"%")+' ／ '+(w.turns||0)+'ターン</span></div>':"";}).join("");
+ }).join("")+(o.playerWars||[]).map(w=>{
+  const target=o.countries.find(c=>c.id===w.targetId);if(!target)return"";
+  const activeList=(o.playerWars||[]).filter(x=>x&&x.active!==false),queueIndex=activeList.indexOf(w);
+  const state=w.completed?"制圧完了":w.independence?"独立回復":w.active===false?"戦線終了":queueIndex>0?"順番待ち（第"+(queueIndex+1)+"戦線）":(Number(w.turns)||0)>0?"進行度 "+Math.round(w.progress||0)+"%":"開戦準備中";
+  const turns=(w.active!==false&&queueIndex>0)?"":" ／ "+(Number(w.turns)||0)+"ターン";
+  return'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+state+turns+'</span></div>';
+})
  $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界中の国・地域がそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
  '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
  '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
