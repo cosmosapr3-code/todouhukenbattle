@@ -847,6 +847,18 @@ svg#map{
  }
 }
 
+/* ===== チャットをマップ操作ボタンから離して配置 ===== */
+@media (min-width:761px){
+ #chat-panel{
+  top:auto!important;
+  right:14px!important;
+  bottom:84px!important;
+  height:min(620px,calc(100vh - 170px))!important;
+  max-height:calc(100vh - 170px)!important;
+ }
+}
+#chat-panel .p-head{cursor:grab}
+.map-controls{z-index:90!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -4324,8 +4336,8 @@ function setChatPanelPosition(left,top,persist=false){
 }
 function resetChatPanelPosition(){
  const panel=$("chat-panel");if(!panel)return;
- panel.style.left="auto";panel.style.top="78px";
- panel.style.right="14px";panel.style.bottom="auto";
+ panel.style.left="auto";panel.style.top="auto";
+ panel.style.right="14px";panel.style.bottom="84px";
  try{localStorage.removeItem(CHAT_PANEL_POSITION_KEY);}catch(_){}
 }
 function initChatPanelDrag(){
@@ -4336,7 +4348,14 @@ function initChatPanelDrag(){
  try{
   const saved=JSON.parse(localStorage.getItem(CHAT_PANEL_POSITION_KEY)||"null");
   if(saved&&Number.isFinite(saved.left)&&Number.isFinite(saved.top))
-   requestAnimationFrame(()=>setChatPanelPosition(saved.left,saved.top,false));
+   requestAnimationFrame(()=>{
+    const controls=document.querySelector(".map-controls");
+    const panelRect=$("chat-panel")?.getBoundingClientRect();
+    const savedRect={left:saved.left,top:saved.top,right:saved.left+(panelRect?.width||360),bottom:saved.top+(panelRect?.height||520)};
+    const controlsRect=controls?.getBoundingClientRect();
+    const overlaps=controlsRect&&savedRect.left<controlsRect.right&&savedRect.right>controlsRect.left&&savedRect.top<controlsRect.bottom&&savedRect.bottom>controlsRect.top;
+    if(overlaps)resetChatPanelPosition();else setChatPanelPosition(saved.left,saved.top,false);
+   });
  }catch(_){}
  handle.addEventListener("pointerdown",e=>{
   if(e.button!==0||e.target.closest("button,input,select,textarea,a"))return;
