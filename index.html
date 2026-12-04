@@ -779,6 +779,74 @@ svg#map{
  #chat-panel .chat-head{width:100%}
 }
 
+
+/* ===== ドラッグ移動できるフローティングチャット ===== */
+@media (min-width:1181px){
+ #app .stage{
+  grid-template-columns:minmax(280px,24.7%) minmax(0,1fr)!important;
+  grid-template-rows:minmax(0,1fr)!important;
+ }
+ #app .stage>.panel:first-child{grid-column:1!important;grid-row:1!important}
+ #app .stage>.center{grid-column:2!important;grid-row:1!important;min-height:0}
+}
+#chat-panel{
+ position:fixed!important;
+ z-index:35;
+ top:78px;
+ right:14px;
+ bottom:auto;
+ left:auto;
+ box-sizing:border-box;
+ width:min(360px,calc(100vw - 20px))!important;
+ max-width:calc(100vw - 16px)!important;
+ height:min(680px,max(220px,calc(100vh - 160px)))!important;
+ max-height:calc(100vh - 150px)!important;
+ min-height:0!important;
+ margin:0!important;
+ display:flex;
+ flex-direction:column;
+ box-shadow:0 8px 28px rgba(20,30,40,.24);
+}
+#chat-panel .p-head{
+ flex:0 0 auto;
+ min-width:0;
+ flex-wrap:wrap;
+ white-space:normal;
+ gap:6px;
+ cursor:grab;
+ user-select:none;
+ touch-action:none;
+}
+#chat-panel .p-head.chat-dragging{cursor:grabbing}
+#chat-panel .chat-drag-hint{
+ display:inline-flex;
+ align-items:center;
+ padding:2px 6px;
+ border:1px dashed #aebbc8;
+ border-radius:6px;
+ color:#536b80;
+ background:#f1f5f8;
+ font:600 10px/1.4 system-ui,sans-serif;
+ cursor:grab;
+}
+#chat-panel .p-head button{cursor:pointer;touch-action:manipulation}
+#chat-panel .p-body{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-x:hidden;
+ overflow-y:auto;
+}
+#chat-panel #chat-body{overscroll-behavior:contain}
+#chat-panel .inputbar{flex:0 0 auto}
+#chat-panel .chat-panel-reset{margin-left:0}
+@media(max-width:760px){
+ #chat-panel{
+  width:calc(100vw - 20px)!important;
+  max-width:calc(100vw - 20px)!important;
+  height:min(620px,max(220px,calc(100vh - 150px)))!important;
+ }
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -835,7 +903,7 @@ svg#map{
     </section>
 
     <aside class="panel" id="chat-panel">
-      <div class="p-head"><span class="ico" style="color:#5f7fa6">💬</span>各県とチャット<span class="grow"></span><span class="dim" id="ap-note"></span><button class="btn sm" onclick="openChatPicker()">県を選ぶ</button></div>
+      <div class="p-head" id="chat-panel-drag-handle"><span class="ico" style="color:#5f7fa6">💬</span>各県とチャット<span class="chat-drag-hint" title="ここをドラッグしてチャットを移動">⠿ 移動</span><span class="grow"></span><span class="dim" id="ap-note"></span><button class="btn sm" onclick="openChatPicker()">県を選ぶ</button><button class="btn sm chat-panel-reset" type="button" title="チャットを元の位置へ戻す" onclick="resetChatPanelPosition()">↺</button></div>
       <div class="chat-head" id="chat-head"></div>      <div class="overseas-chat-actions" id="overseas-chat-actions" style="display:none"></div>
       <div class="p-body" id="chat-body"></div>
       <div class="inputbar">
@@ -4239,6 +4307,65 @@ function bindMapNavigation(svg){
  window.addEventListener("pointercancel",finish);
 }
 
+
+const CHAT_PANEL_POSITION_KEY="todouhuken_chat_panel_position_v1";
+function setChatPanelPosition(left,top,persist=false){
+ const panel=$("chat-panel");if(!panel)return;
+ const rect=panel.getBoundingClientRect();
+ const width=rect.width||Math.min(360,Math.max(250,window.innerWidth-20));
+ const height=rect.height||Math.min(680,Math.max(220,window.innerHeight-160));
+ const minLeft=8,maxLeft=Math.max(minLeft,window.innerWidth-width-8);
+ const minTop=68,maxTop=Math.max(minTop,window.innerHeight-height-82);
+ const x=clamp(Number(left)||minLeft,minLeft,maxLeft);
+ const y=clamp(Number(top)||minTop,minTop,maxTop);
+ panel.style.left=x+"px";panel.style.top=y+"px";
+ panel.style.right="auto";panel.style.bottom="auto";
+ if(persist){try{localStorage.setItem(CHAT_PANEL_POSITION_KEY,JSON.stringify({left:x,top:y}));}catch(_){}}
+}
+function resetChatPanelPosition(){
+ const panel=$("chat-panel");if(!panel)return;
+ panel.style.left="auto";panel.style.top="78px";
+ panel.style.right="14px";panel.style.bottom="auto";
+ try{localStorage.removeItem(CHAT_PANEL_POSITION_KEY);}catch(_){}
+}
+function initChatPanelDrag(){
+ const panel=$("chat-panel"),handle=$("chat-panel-drag-handle");
+ if(!panel||!handle||handle.dataset.dragReady==="1")return;
+ handle.dataset.dragReady="1";
+ let drag=null;
+ try{
+  const saved=JSON.parse(localStorage.getItem(CHAT_PANEL_POSITION_KEY)||"null");
+  if(saved&&Number.isFinite(saved.left)&&Number.isFinite(saved.top))
+   requestAnimationFrame(()=>setChatPanelPosition(saved.left,saved.top,false));
+ }catch(_){}
+ handle.addEventListener("pointerdown",e=>{
+  if(e.button!==0||e.target.closest("button,input,select,textarea,a"))return;
+  const rect=panel.getBoundingClientRect();
+  drag={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,left:rect.left,top:rect.top};
+  try{handle.setPointerCapture(e.pointerId);}catch(_){}
+  handle.classList.add("chat-dragging");
+  e.preventDefault();
+ });
+ handle.addEventListener("pointermove",e=>{
+  if(!drag||drag.pointerId!==e.pointerId)return;
+  setChatPanelPosition(drag.left+e.clientX-drag.startX,drag.top+e.clientY-drag.startY,false);
+  if(e.cancelable)e.preventDefault();
+ });
+ const finish=e=>{
+  if(!drag||(e.pointerId!==undefined&&drag.pointerId!==e.pointerId))return;
+  const r=panel.getBoundingClientRect();
+  setChatPanelPosition(r.left,r.top,true);
+  drag=null;handle.classList.remove("chat-dragging");
+ };
+ handle.addEventListener("pointerup",finish);
+ handle.addEventListener("pointercancel",finish);
+ handle.addEventListener("lostpointercapture",finish);
+ window.addEventListener("resize",()=>{
+  const r=panel.getBoundingClientRect();
+  setChatPanelPosition(r.left,r.top,true);
+ });
+}
+
 function toggleChatPanel(){
  const app=$("app"),button=$("chat-visibility-toggle");
  if(!app||!button)return;
@@ -5288,6 +5415,7 @@ function startVoice(target){
 
 /* ---- 初期化 ---- */
 (function init(){
+  initChatPanelDrag();
   buildStartGrid();
   const saved=loadSave();
   if(saved&&!saved.over){
