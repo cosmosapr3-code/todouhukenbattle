@@ -3668,9 +3668,8 @@ function buildWorldTurnSequenceEvents(events){
   let changes=Array.isArray(e.territoryChanges)?e.territoryChanges.map(x=>({
    tile:Number(x.tile),fromOwner:Number(x.fromOwner),toOwner:Number(x.toOwner)
   })):[];
-  if(!changes.length&&Number.isInteger(e.tile)){
-   const fromOwner=e.k==="capture"?Number(e.from):Number.isInteger(e.defender)?Number(e.defender):Number(e.b);
-   const toOwner=e.k==="capture"?Number(e.a):Number.isInteger(e.attacker)?Number(e.attacker):Number(e.a);
+  if(!changes.length&&Number.isInteger(e.tile)&&e.k==="capture"){
+   const fromOwner=Number(e.from),toOwner=Number(e.a);
    changes=[{tile:Number(e.tile),fromOwner,toOwner}];
   }
   changes=changes.filter(x=>Number.isInteger(x.tile)&&x.tile>=0&&x.tile<47&&
