@@ -3238,11 +3238,10 @@ async function endTurn(autoTick=false){
    tile:Number.isInteger(e.tile)?e.tile:null,
    territoryChanges:Array.isArray(e.territoryChanges)?e.territoryChanges.map(x=>({...x})):null
   }));
-  const mapChanges=ev.filter(e=>e.k==="capture"||e.k==="ai").flatMap(e=>{
+  const mapChanges=ev.filter(e=>e&&(e.k==="capture"||(e.k==="ai"&&Array.isArray(e.territoryChanges)&&e.territoryChanges.length))).flatMap(e=>{
    if(Array.isArray(e.territoryChanges)&&e.territoryChanges.length)return e.territoryChanges;
-   if(!Number.isInteger(e.tile))return [];
-   return [{tile:e.tile,fromOwner:e.k==="capture"?e.from:(Number.isInteger(e.defender)?e.defender:e.b),
-    toOwner:e.k==="capture"?e.a:(Number.isInteger(e.attacker)?e.attacker:e.a)}];
+   if(e.k!=="capture"||!Number.isInteger(e.tile))return [];
+   return [{tile:e.tile,fromOwner:e.from,toOwner:e.a}];
   }).filter(x=>Number.isInteger(x.tile)&&Number.isInteger(x.fromOwner)&&Number.isInteger(x.toOwner)&&x.fromOwner!==x.toOwner);
   S.turnReport={
    turn:resolvedTurn,nextTurn:S.turn,date:dateStr(S.day),
