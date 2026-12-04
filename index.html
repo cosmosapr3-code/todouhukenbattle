@@ -913,6 +913,26 @@ svg#map{
 .overseas-event-card h2{font-family:serif;font-size:clamp(20px,4vw,30px);line-height:1.55;margin:0 auto 12px;max-width:560px}
 .overseas-event-card p{font-size:13px;line-height:1.85;color:#f0e4cf;margin:0 auto 22px;max-width:540px}
 .overseas-event-next{min-width:190px;padding:12px 24px;font-size:14px}
+
+/* ターン内の領土変化を動画のように一件ずつ表示 */
+#world-turn-event-banner{
+ position:fixed;z-index:12000;top:clamp(62px,9vh,92px);left:50%;
+ transform:translate(-50%,-9px);width:min(720px,calc(100vw - 34px));
+ box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;
+ padding:9px 16px;border-radius:7px;background:rgba(37,39,49,.94);
+ color:#fff;font-size:clamp(11px,1.2vw,14px);font-weight:800;line-height:1.5;
+ text-align:center;box-shadow:0 5px 18px rgba(20,20,25,.22);
+ opacity:0;visibility:hidden;pointer-events:none;
+ transition:opacity .28s ease,transform .28s ease,visibility .28s;
+}
+#world-turn-event-banner.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.world-turn-event-count{flex:0 0 auto;color:#e6d7b7;font-size:9px;letter-spacing:.05em;white-space:nowrap}
+.world-turn-event-text{min-width:0}
+@media(max-width:600px){
+ #world-turn-event-banner{top:104px;padding:8px 10px;gap:7px;font-size:11px}
+ .world-turn-event-count{font-size:8px}
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/topojson-client@3/dist/topojson-client.min.js'"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/d3-array@3/dist/d3-array.min.js'"></script>
@@ -3180,7 +3200,7 @@ function updateWorldClockUI(){
 }
 function startWorldClock(){
  if(WORLD_TIMER)clearInterval(WORLD_TIMER);WORLD_RUNNING=true;
- WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY)endTurn(true);},18000);
+ WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY&&!WORLD_TURN_EVENT_ACTIVE)endTurn(true);},18000);
  updateWorldClockUI();
 }
 function toggleWorldClock(){
@@ -3189,13 +3209,14 @@ function toggleWorldClock(){
 }
 async function endTurn(autoTick=false){
  if(S&&S.phase==="overseas"){await endOverseasTurn(autoTick);return;}
- if(!S||S.over||WORLD_TICK_BUSY)return;
+ if(!S||S.over||WORLD_TICK_BUSY||WORLD_TURN_EVENT_ACTIVE)return;
  const directText=$("action-input")?.value.trim();
  if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
  WORLD_TICK_BUSY=true;
  const btn=$("btn-end");if(btn)btn.disabled=true;
  try{
   ensureWorldAIState();const resolvedTurn=S.turn,fundsBefore=S.funds,troopsBefore=S.troops;
+  const turnOwnerStart=S.owner.slice();
   const ev=[],pending=S.actions.slice();S.actions=[];
   for(const action of pending){
    const plan=await planPlayerDirective(action.text),steps=Array.isArray(plan.steps)&&plan.steps.length?plan.steps:[plan];
@@ -3214,7 +3235,8 @@ async function endTurn(autoTick=false){
   const reportEvents=ev.filter(e=>e&&(e.cap||e.body)).map(e=>({
    k:e.k||null,type:e.type||null,cap:String(e.cap||""),body:String(e.body||""),
    e:e.e||"📌",a:Number.isInteger(e.a)?e.a:null,b:Number.isInteger(e.b)?e.b:null,
-   tile:Number.isInteger(e.tile)?e.tile:null
+   tile:Number.isInteger(e.tile)?e.tile:null,
+   territoryChanges:Array.isArray(e.territoryChanges)?e.territoryChanges.map(x=>({...x})):null
   }));
   const mapChanges=ev.filter(e=>e.k==="capture"||e.k==="ai").flatMap(e=>{
    if(Array.isArray(e.territoryChanges)&&e.territoryChanges.length)return e.territoryChanges;
@@ -3229,13 +3251,15 @@ async function endTurn(autoTick=false){
    events:reportEvents,mapChanges:mapChanges,
    outcome:S.over?{title:S.over.title,body:S.over.body}:null
   };
-  // 結果確認の追加クリックは不要。内容を記録し、直ちに次ターンへ進行する。
-  S.mapAnimations=mapChanges;
+  // 領土変化は一括表示せず、出来事ごとに地図へ反映する。
+  const sequenceEvents=S.phase==="overseas"?[]:buildWorldTurnSequenceEvents(ev);
+  S.mapAnimations=sequenceEvents.length?[]:mapChanges;
+  if(sequenceEvents.length)prepareWorldTurnEventSequence(turnOwnerStart,sequenceEvents);
   renderAll();save();
-  if(ev.length)showWorldEventEffects(ev);
-  toast("第"+resolvedTurn+"ターンを処理しました。第"+S.turn+"ターンです。");
+  if(sequenceEvents.length)playNextWorldTurnEvent();
+  toast("第"+resolvedTurn+"ターンを処理しました。出来事を順番に再生します。");
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
- finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
+ finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=!!WORLD_TURN_EVENT_ACTIVE;updateWorldClockUI();}
 }
 
 /* ---- AI勢力の行動 ---- */
@@ -3605,6 +3629,8 @@ function pushNews(n){ S.news.unshift(n); if(S.news.length>12)S.news.pop(); }
 
 /* ---- タイムラインの場面 ---- */
 let WORLD_FX_QUEUE=[],WORLD_FX_BUSY=false;
+let WORLD_TURN_EVENT_QUEUE=[],WORLD_TURN_EVENT_INDEX=-1,WORLD_TURN_EVENT_ACTIVE=false;
+let WORLD_TURN_VISUAL_OWNERS=null,WORLD_TURN_EVENT_TIMER=null;
 
 let OVERSEAS_TURN_EVENT_QUEUE=[],OVERSEAS_TURN_EVENT_INDEX=0,OVERSEAS_TURN_EVENT_ACTIVE=false;
 let OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false,OVERSEAS_TURN_EVENT_SAVED_VIEW=null;
@@ -3636,6 +3662,64 @@ function advanceOverseasTurnEvent(){
  if(!OVERSEAS_TURN_EVENT_ACTIVE)return;
  OVERSEAS_TURN_EVENT_INDEX++;renderOverseasTurnEvent();
 }
+
+function buildWorldTurnSequenceEvents(events){
+ return (events||[]).filter(e=>e&&(e.k==="capture"||e.k==="ai")).map(e=>{
+  let changes=Array.isArray(e.territoryChanges)?e.territoryChanges.map(x=>({
+   tile:Number(x.tile),fromOwner:Number(x.fromOwner),toOwner:Number(x.toOwner)
+  })):[];
+  if(!changes.length&&Number.isInteger(e.tile)){
+   const fromOwner=e.k==="capture"?Number(e.from):Number.isInteger(e.defender)?Number(e.defender):Number(e.b);
+   const toOwner=e.k==="capture"?Number(e.a):Number.isInteger(e.attacker)?Number(e.attacker):Number(e.a);
+   changes=[{tile:Number(e.tile),fromOwner,toOwner}];
+  }
+  changes=changes.filter(x=>Number.isInteger(x.tile)&&x.tile>=0&&x.tile<47&&
+   Number.isInteger(x.fromOwner)&&x.fromOwner>=0&&x.fromOwner<47&&
+   Number.isInteger(x.toOwner)&&x.toOwner>=0&&x.toOwner<47&&x.fromOwner!==x.toOwner);
+  const unique=new Map();changes.forEach(x=>unique.set(x.tile,x));
+  return {cap:String(e.cap||"領土の支配が変化"),body:String(e.body||""),e:e.e||"⚔",territoryChanges:Array.from(unique.values())};
+ }).filter(e=>e.territoryChanges.length);
+}
+function prepareWorldTurnEventSequence(initialOwners,events){
+ if(WORLD_TURN_EVENT_TIMER){clearTimeout(WORLD_TURN_EVENT_TIMER);WORLD_TURN_EVENT_TIMER=null;}
+ WORLD_TURN_EVENT_QUEUE=Array.isArray(events)?events.slice():[];
+ WORLD_TURN_EVENT_INDEX=-1;
+ WORLD_TURN_EVENT_ACTIVE=WORLD_TURN_EVENT_QUEUE.length>0;
+ WORLD_TURN_VISUAL_OWNERS=WORLD_TURN_EVENT_ACTIVE?initialOwners.slice():null;
+ if(!WORLD_TURN_EVENT_ACTIVE){
+  const banner=$("world-turn-event-banner");if(banner)banner.classList.remove("show");
+ }
+}
+function playNextWorldTurnEvent(){
+ if(!WORLD_TURN_EVENT_ACTIVE||!S)return;
+ WORLD_TURN_EVENT_INDEX++;
+ if(WORLD_TURN_EVENT_INDEX>=WORLD_TURN_EVENT_QUEUE.length){
+  WORLD_TURN_EVENT_ACTIVE=false;WORLD_TURN_EVENT_QUEUE=[];WORLD_TURN_EVENT_INDEX=-1;
+  WORLD_TURN_VISUAL_OWNERS=null;S.mapAnimations=[];
+  if(WORLD_TURN_EVENT_TIMER){clearTimeout(WORLD_TURN_EVENT_TIMER);WORLD_TURN_EVENT_TIMER=null;}
+  if(S.phase!=="overseas")renderMap();
+  const banner=$("world-turn-event-banner");if(banner)banner.classList.remove("show");
+  const button=$("btn-end");if(button)button.disabled=false;
+  return;
+ }
+ const ev=WORLD_TURN_EVENT_QUEUE[WORLD_TURN_EVENT_INDEX],changes=ev.territoryChanges||[];
+ changes.forEach(change=>{WORLD_TURN_VISUAL_OWNERS[change.tile]=change.toOwner;});
+ S.mapAnimations=changes;
+ if(S.phase!=="overseas")renderMap();
+ showWorldTurnEventBanner(ev,WORLD_TURN_EVENT_INDEX+1,WORLD_TURN_EVENT_QUEUE.length);
+ focusMapTiles(changes.map(x=>x.tile),2.55,1050);
+ if(WORLD_TURN_EVENT_TIMER)clearTimeout(WORLD_TURN_EVENT_TIMER);
+ WORLD_TURN_EVENT_TIMER=setTimeout(()=>{
+  WORLD_TURN_EVENT_TIMER=null;playNextWorldTurnEvent();
+ },2300);
+}
+function showWorldTurnEventBanner(ev,index,total){
+ let root=$("world-turn-event-banner");
+ if(!root){root=document.createElement("div");root.id="world-turn-event-banner";document.body.appendChild(root);}
+ root.innerHTML='<span class="world-turn-event-count">出来事 '+index+' / '+total+'</span><span class="world-turn-event-text">'+esc(ev.cap||"領土の支配が変化")+'</span>';
+ root.classList.remove("show");void root.offsetWidth;root.classList.add("show");
+}
+
 function showWorldEventEffects(events){
   const important=(events||[]).map(e=>{
     const line=String(e.cap||'');
@@ -4354,6 +4438,36 @@ function zoomMap(factor,clientX=null,clientY=null){
 }
 function resetMapView(){MAP_VIEW={scale:1,x:0,y:0};applyMapView();}
 let MAP_FOCUS_ANIMATION_ID=0,LAST_CAPTURE_FOCUS_KEY="";
+
+function focusMapTiles(tileIds,zoom=2.4,duration=950){
+ const ids=Array.from(new Set((tileIds||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<47)));
+ if(!ids.length||S?.phase==="overseas")return false;
+ const points=ids.map(id=>{
+  const label=PREFECTURE_SHAPES?.[id]?.label,p=PREFS[id];
+  if(Array.isArray(label)&&Number.isFinite(Number(label[0]))&&Number.isFinite(Number(label[1])))return {x:Number(label[0]),y:Number(label[1])};
+  return {x:Number(p.gx||0)*TW+TW/2,y:Number(p.gy||0)*TH+TH/2};
+ });
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const spanX=Math.max(90,maxX-minX+80),spanY=Math.max(90,maxY-minY+80);
+ const base=getMapViewDimensions();
+ const targetScale=clamp(Math.min(zoom,base.width/(spanX*1.35),base.height/(spanY*1.35)),1.25,2.65);
+ const width=base.width/targetScale,height=base.height/targetScale;
+ const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+ const end={scale:targetScale,x:clamp(centerX-width/2,0,base.width-width),y:clamp(centerY-height/2,0,base.height-height)};
+ const start={scale:MAP_VIEW.scale,x:MAP_VIEW.x,y:MAP_VIEW.y};
+ const id=++MAP_FOCUS_ANIMATION_ID,startTime=performance.now();
+ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+ const step=now=>{
+  if(id!==MAP_FOCUS_ANIMATION_ID)return;
+  const t=clamp((now-startTime)/duration,0,1),e=ease(t);
+  MAP_VIEW.scale=start.scale+(end.scale-start.scale)*e;
+  MAP_VIEW.x=start.x+(end.x-start.x)*e;MAP_VIEW.y=start.y+(end.y-start.y)*e;
+  applyMapView();if(t<1)requestAnimationFrame(step);
+ };
+ requestAnimationFrame(step);return true;
+}
+
 function focusWorldCountry(countryId,zoom=2.35,duration=1050){
  if(!WORLD_MAP_FEATURES.length||!window.d3||S?.phase!=="overseas")return false;
  const country=S.overseas?.countries?.find(c=>c.id===String(countryId));
@@ -4609,10 +4723,13 @@ function renderMap(){
   const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}setMapViewBase(MAP_BASE_WIDTH,MAP_BASE_HEIGHT);const mapBadge=$("map-status");if(mapBadge)mapBadge.classList.remove("overseas-map-status");let out="";
   const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
-    const own=S.owner[p.id],op=PREFS[own],isMine=own===S.player,isAllied=!isMine&&!!S.ally?.[own],isSel=SEL===p.id;
-    const change=mapChanges.get(p.id),oldColor=change&&PREFS[change.fromOwner]?PREFS[change.fromOwner].color:op.color;
+    const visualOwner=Array.isArray(WORLD_TURN_VISUAL_OWNERS)?WORLD_TURN_VISUAL_OWNERS[p.id]:S.owner[p.id];
+    const own=Number.isInteger(visualOwner)?visualOwner:S.owner[p.id],op=PREFS[own],isMine=own===S.player,isAllied=!isMine&&!!S.ally?.[own],isSel=SEL===p.id;
+    const change=mapChanges.get(p.id);
+    const oldColor=change&&PREFS[change.fromOwner]?PREFS[change.fromOwner].color:op.color;
+    const newColor=change&&PREFS[change.toOwner]?PREFS[change.toOwner].color:op.color;
     const landClass="land"+(change&&change.fromOwner!==change.toOwner?" territory-changing":"");
-    const landStyle=change&&change.fromOwner!==change.toOwner?' style="--old-fill:'+oldColor+';--new-fill:'+op.color+'"':"";
+    const landStyle=change&&change.fromOwner!==change.toOwner?' style="--old-fill:'+oldColor+';--new-fill:'+newColor+'"':"";
     const sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
     if(sh){
       out+=`<g class="tile ${isMine?"mine":""} ${isAllied?"allied":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
