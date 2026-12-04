@@ -2612,6 +2612,35 @@ function defOf(t){
 }
 function lossOf(x){ return Math.max(1,Math.round(x*0.16)); }
 
+
+function hasChatAllianceAcceptance(targetId,leaderId){
+ if(!S||!S.chat)return false;
+ const ids=new Set([Number(targetId),Number(leaderId)]);
+ (S.owner||[]).forEach((owner,tile)=>{if(Number(owner)===Number(leaderId))ids.add(tile);});
+ const proposalPattern=/(?:同盟|手を組|協力関係|相互協力)/;
+ const proposalNoPattern=/(?:同盟|手を組|協力関係).{0,12}(?:しない|結ばない|組まない|不要|拒否|やめる)/;
+ const acceptPattern=/(?:喜んで.{0,24}(?:お受け|受け入れ|賛成)|(?:お受けいたします|受け入れます|承諾します|受諾します|賛成です|異存はありません|同盟を結びましょう|同盟を締結しましょう|手を組みましょう|協力しましょう|お受けします))/;
+ const declinePattern=/(?:お断り|受け入れられません|賛成できません|同盟.{0,16}(?:保留|拒否|できません|難しい)|条件が整うまで|今は結べません)/;
+ for(const id of ids){
+  if(!Number.isInteger(id)||id<0||id>=47)continue;
+  const lines=Array.isArray(S.chat[id])?S.chat[id]:Array.isArray(S.chat[String(id)])?S.chat[String(id)]:[];
+  for(let i=lines.length-1;i>=0;i--){
+   const reply=lines[i];
+   if(!reply||reply.who!=="them")continue;
+   let user=null;
+   for(let j=i-1;j>=0;j--){
+    if(lines[j]?.who==="them")break;
+    if(lines[j]?.who==="me"){user=lines[j];break;}
+   }
+   if(!user||!proposalPattern.test(String(user.text||""))||proposalNoPattern.test(String(user.text||"")))continue;
+   const answer=String(reply.text||"");
+   if(declinePattern.test(answer))return false;
+   return acceptPattern.test(answer);
+  }
+ }
+ return false;
+}
+
 /* ================= プレイヤー行動 ================= */
 function resolveAction(text){
   const places=findPlaces(text);
@@ -2664,12 +2693,17 @@ function resolveAction(text){
       if(isPlayerFriendlyOwner(leader)){msg=PREFS[tgt].name+"はすでにあなたの自陣営に属しています。別の県を指定してください。";}
       else if(S.ally[leader]){msg=PREFS[leader].name+"とは、すでに同盟を結んでいます。";}
       else{
+        const chatAccepted=hasChatAllianceAcceptance(tgt,leader);
         const chance=trait==="loyal"?.82:trait==="cautious"?.46:trait==="aggressive"?.38:.64;
-        if(Math.random()<chance){
+        if(chatAccepted||Math.random()<chance){
           S.ally[leader]=true;
-          msg=PREFS[leader].name+"が同盟を受諾しました。";
+          msg=chatAccepted
+           ?PREFS[leader].name+"が会話での承諾どおり、正式に同盟を締結しました。"
+           :PREFS[leader].name+"が同盟を受諾しました。";
           ev.push({k:"ally",a:S.player,b:leader,cap:P.name+"―"+PREFS[leader].name+" 盟約成立",e:"🤝",art:"diplo",
-            body:"両県は協力を約束し、互いの領域を尊重することに合意した。"});
+            body:chatAccepted
+             ?"相手はチャットで同盟を明確に承諾していたため、その返答どおり正式な同盟を締結した。"
+             :"両県は協力を約束し、互いの領域を尊重することに合意した。"});
         }else{
           msg=PREFS[leader].name+"は提案を保留しました。条件を変えて再交渉できます。";
           ev.push({k:"noally",cap:PREFS[leader].name+"、盟約を保留",e:"📜",art:"diplo",
