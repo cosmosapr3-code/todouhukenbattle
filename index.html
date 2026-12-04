@@ -2143,10 +2143,10 @@ function advanceOverseasWorldConflict(events){
   if(w.progress>=100){
    w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=false;target.occupationPercent=100;target.partner=false;target.occupationTurns=0;o.conquests=(Number(o.conquests)||0)+1;
    const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。国は消滅せず、占領下でも代表と会話でき、独立回復の可能性が残る。";
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳",countryId:target.id,relatedCountryId:"japan",showSequence:true});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳",countryId:target.id,relatedCountryId:"japan",playerWar:true,showSequence:true});
   }else{
    const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
-   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:target.id,relatedCountryId:"japan",showSequence:true});
+   o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:target.id,relatedCountryId:"japan",playerWar:true,showSequence:true});
   }
  });
  processOverseasIndependence(events);
@@ -3606,7 +3606,7 @@ let WORLD_FX_QUEUE=[],WORLD_FX_BUSY=false;
 let OVERSEAS_TURN_EVENT_QUEUE=[],OVERSEAS_TURN_EVENT_INDEX=0,OVERSEAS_TURN_EVENT_ACTIVE=false;
 let OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false,OVERSEAS_TURN_EVENT_SAVED_VIEW=null;
 function showOverseasTurnEvents(events){
- const queue=(events||[]).filter(e=>e&&e.cap&&e.showSequence&&e.countryId&&S?.overseas?.countries?.some(c=>c.id===String(e.countryId))).slice(0,8);
+ const queue=(events||[]).filter(e=>e&&e.cap&&e.showSequence&&e.countryId&&S?.overseas?.countries?.some(c=>c.id===String(e.countryId))).slice().sort((a,b)=>Number(!!b.playerWar)-Number(!!a.playerWar)||Number(b.e==="🏳")-Number(a.e==="🏳")).slice(0,8);
  OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;
  if(!queue.length)return;
  OVERSEAS_TURN_EVENT_QUEUE=queue;OVERSEAS_TURN_EVENT_INDEX=0;OVERSEAS_TURN_EVENT_ACTIVE=true;
