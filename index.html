@@ -2213,7 +2213,7 @@ function renderOverseasTimeline(){
   const state=w.completed?"制圧完了":w.independence?"独立回復":w.active===false?"戦線終了":queueIndex>0?"順番待ち（第"+(queueIndex+1)+"戦線）":(Number(w.turns)||0)>0?"進行度 "+Math.round(w.progress||0)+"%":"開戦準備中";
   const turns=(w.active!==false&&queueIndex>0)?"":" ／ "+(Number(w.turns)||0)+"ターン";
   return'<div class="overseas-war-row"><b>日本 × '+esc(overseasDisplayName(target))+'</b><span>'+state+turns+'</span></div>';
-})
+}).join("");
  $("timeline").innerHTML='<div class="scene"><div class="art war" data-e="⚔"></div><div class="cap"><b>世界編 — 分裂と継続戦争</b>世界中の国・地域がそれぞれ3勢力に分裂。国内紛争と国際戦線は、外交協定を結んでも続きます。</div></div>'+
  '<div class="scene-nav"><span class="idx">世界編 第'+o.turn+'ターン</span><span style="margin-left:auto;font-size:10px">'+dateStr(S.day)+'</span></div>'+
  '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px"><span class="chip">国際予算 <b>'+o.funds+'</b>億</span><span class="chip">協力国 <b>'+partners+'</b>/'+OVERSEAS_GOAL+'</span><span class="chip">行動力 <b>'+S.ap+'</b>/3</span></div>'+
