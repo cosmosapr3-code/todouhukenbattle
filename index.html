@@ -4062,7 +4062,7 @@ function restoreAIConnectionStatus(endpoint){
   return;
  }
  out.textContent=record.state==="ok"
-  ?"接続OK（最終成功 "+aiConnectionClock(record.lastSuccessAt||record.checkedAt)+"）。この確認結果は保存されています。"
+  ?"HTTP接続OK（最終成功 "+aiConnectionClock(record.lastSuccessAt||record.checkedAt)+"）。AI応答そのものは「AI接続テスト」で確認してください。"
   :"一時的な応答エラー（"+aiConnectionClock(record.checkedAt)+"）。接続設定は保持されています。"+
    (record.lastSuccessAt?" 直近の成功："+aiConnectionClock(record.lastSuccessAt)+"。":" ")+
    "詳細："+String(record.detail||"応答を取得できませんでした。");
@@ -4115,6 +4115,51 @@ async function fetchAIWithRetry(url,options,timeoutMs){
   recordAIConnectionStatus(false,url,String(lastError?.message||lastError||"接続できませんでした"));
   throw lastError||new Error("AI接続を再試行しましたが応答を取得できませんでした。");
 }
+
+function aiMessageContentText(content){
+ if(typeof content==="string")return content.trim();
+ if(Array.isArray(content)){
+  return content.map(part=>{
+   if(typeof part==="string")return part;
+   if(part&&typeof part.text==="string")return part.text;
+   if(part&&typeof part.content==="string")return part.content;
+   return "";
+  }).filter(Boolean).join("\n").trim();
+ }
+ if(content&&typeof content==="object"){
+  for(const key of ["text","content","value"]){
+   if(typeof content[key]==="string")return content[key].trim();
+  }
+ }
+ return "";
+}
+function aiResponseText(payload){
+ const choice=payload?.choices?.[0]||{};
+ const content=choice?.message?.content??choice?.text??payload?.output_text??payload?.response??payload?.text??"";
+ return aiMessageContentText(content);
+}
+function normalizeAIChatReply(value){
+ const raw=aiMessageContentText(value).replace(/^\uFEFF/,"").trim();
+ if(!raw)throw new Error("AIの返答が空でした。Workerは応答しましたが、会話文がありません。");
+ const fence=raw.match(/^\x60{3}(?:json|text)?\s*([\s\S]*?)\s*\x60{3}$/i);
+ const candidate=(fence?fence[1]:raw).trim();
+ try{
+  const parsed=JSON.parse(candidate);
+  if(typeof parsed==="string"&&parsed.trim())return parsed.trim();
+  if(parsed&&typeof parsed==="object"){
+   for(const key of ["text","reply","answer","response","message","content"]){
+    const item=parsed[key];
+    if(typeof item==="string"&&item.trim())return item.trim();
+    if(item&&typeof item==="object"&&typeof item.text==="string"&&item.text.trim())return item.text.trim();
+   }
+  }
+ }catch(_){}
+ // Gemmaなどが指示されたJSONではなく、自然文を直接返した場合も会話として採用する。
+ const plain=candidate.replace(/^(?:assistant|回答|返答)\s*[:：]\s*/i,"").trim();
+ if(!plain)throw new Error("AIの返答が空でした。");
+ return plain;
+}
+
 async function aiReply(id,txt,history=[]){
   const c=aiCfg(),snapshot=chatWorldSnapshot(id),p=PREFS[id];
   const sys=[
@@ -4124,7 +4169,7 @@ async function aiReply(id,txt,history=[]){
     "外交提案では、何を申し出たか、条件、実行する順番を正確に理解し、賛成・反対・条件付き賛成を明確にしてください。『兵力を送る。届いたら同盟』なら、兵力の提供と到着後の同盟という順番を両方理解し、口約束だと決めつけずに答えてください。相手が提示していない第三者の話を勝手に持ち出さないでください。",
     "現在のゲーム世界JSONと会話履歴を優先してください。自分の県の領土・兵力・隣県・同盟・最近の出来事を把握し、会話だけでゲーム内の同盟成立や兵力到着を捏造しないでください。you.receivedSupportに記録があれば、その実数を使って受領確認に答えてください。記録がなければ届いたと断言しないでください。",
     "架空ゲームの外交・大局的な判断にとどめ、現実に転用できる攻撃手順には踏み込まないでください。",
-    "短い雑談は2〜3文、交渉や詳しい相談は4〜6文程度で返してください。思考過程は出さず、JSONだけ返してください。形式: {\"text\":\"会話文\"}"
+    "短い雑談は2〜3文、交渉や詳しい相談は4〜6文程度で返してください。思考過程やJSONの外枠は出さず、相手に向けた自然な日本語の会話文だけを返してください。"
   ].join("\n");
   const messages=[{role:"system",content:sys}];
   (history||[]).slice(-7,-1).forEach(m=>messages.push({
@@ -4159,14 +4204,10 @@ async function aiReply(id,txt,history=[]){
     const e=payload?.error||{};
     throw new Error("HTTP "+res.status+" "+String(e.message||"AI接続に失敗しました")+(e.detail?" / "+e.detail:""));
   }
-  const raw=String(payload?.choices?.[0]?.message?.content||"");
-  const cleaned=raw.trim(),match=cleaned.match(/\{[\s\S]*\}/);
-  let out;
-  try{out=JSON.parse(match?match[0]:cleaned);}catch(e){
-    throw new Error("AIの返答をJSONとして読み取れませんでした。");
-  }
-  if(!out||!out.text)throw new Error("AIの返答にtextがありません。");
-  return String(out.text).slice(0,1800);
+  const raw=aiResponseText(payload);
+  const answer=normalizeAIChatReply(raw);
+  recordAIConnectionStatus(true,c.endpoint.replace(/\/$/,"")+"/chat/completions","");
+  return answer.slice(0,1800);
 }
 function troopAllianceOfferReply(id,txt,history=[]){
  const clean=String(txt||"").trim();
@@ -4208,6 +4249,7 @@ async function respondTo(id,txt,history=[]){
     catch(err){
       const reason=String(err&&err.message||err||"unknown error");
       console.error("Workers AI chat failed",reason);
+      recordAIConnectionStatus(false,aiCfg().endpoint.replace(/\/$/,"")+"/chat/completions",reason);
       return {
         text:"【外部AIの接続エラー】\n今回はAIから返答を受け取れませんでした。内蔵AIの定型文で代用せず、接続エラーとして表示しています。\n原因："+reason+"\n設定画面の「AI接続テスト」で状態を確認してください。",
         fx:"",fallback:true,error:reason
@@ -5251,16 +5293,16 @@ async function testWorkersAI(){
   if(out)out.textContent='接続中…';
   try{
     const res=await fetchAIWithRetry(endpoint+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'@cf/google/gemma-4-26b-a4b-it',temperature:0,max_tokens:80,messages:[{role:'system',content:'JSONだけ返してください。形式は {"text":"接続成功"}。思考過程は出さない。'},{role:'user',content:'接続テストです。'}]})},20000);
+      body:JSON.stringify({model:'@cf/google/gemma-4-26b-a4b-it',temperature:0,max_tokens:80,messages:[{role:'system',content:'短い日本語の文章だけで返答してください。JSONにしないでください。'},{role:'user',content:'接続テストです。「AI応答成功」と返してください。'}]})},20000);
     const payload=await res.json().catch(()=>({}));
     if(!res.ok){
       const message=payload?.error?.message||'';
       const detail=payload?.error?.detail?' / '+payload.error.detail:'';
       throw new Error('HTTP '+res.status+' '+message+detail);
     }
-    const raw=payload?.choices?.[0]?.message?.content||'';let value=raw;try{value=JSON.parse(raw).text||raw;}catch(e){}
+    const value=normalizeAIChatReply(aiResponseText(payload));
     recordAIConnectionStatus(true,endpoint+'/chat/completions',"");
-    if(out)out.textContent='接続成功：'+String(value).slice(0,160)+'（結果は保存されています）';
+    if(out)out.textContent='AI応答成功：モデルから文章を受信しました。「'+String(value).slice(0,120)+'」';
   }catch(err){
     const message=String(err&&err.message||err||"unknown error");
     recordAIConnectionStatus(false,endpoint+'/chat/completions',message);
