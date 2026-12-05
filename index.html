@@ -1437,7 +1437,7 @@ function worldMapJapaneseName(code,english="",metaItem=null){
  const official=String(metaItem?.name?.official||"");
  const fixed=WORLD_MAP_NAME_JA[eng]||WORLD_MAP_NAME_JA[official]||WORLD_MAP_NAME_JA[String(metaItem?.name?.common||"")];
  const translated=metaItem?.translations?.jpn?.common||metaItem?.translations?.jpn?.official;
- return fixed||translated||WORLD_MAP_KATAKANA_NAMES[codeKey]||"世界の国";
+ return translated||fixed||WORLD_MAP_KATAKANA_NAMES[codeKey]||"世界の国";
 }
 function worldMapKatakanaName(code,english="",metaItem=null){return worldMapJapaneseName(code,english,metaItem);}
 const WORLD_MAP_NAME_JA={"Hong Kong":"香港","Hong Kong S.A.R.":"香港","Hong Kong SAR":"香港","United States of America":"アメリカ","United Kingdom":"イギリス","South Korea":"韓国","North Korea":"北朝鮮","Russia":"ロシア","China":"中国","Taiwan":"台湾","Czechia":"チェコ","Iran":"イラン","Côte d'Ivoire":"コートジボワール","Dem. Rep. Congo":"コンゴ民主共和国","Central African Rep.":"中央アフリカ共和国","S. Sudan":"南スーダン","Dominican Rep.":"ドミニカ共和国","Bosnia and Herz.":"ボスニア・ヘルツェゴビナ","eSwatini":"エスワティニ","Solomon Is.":"ソロモン諸島","Marshall Is.":"マーシャル諸島","N. Mariana Is.":"北マリアナ諸島","U.S. Virgin Is.":"米領バージン諸島","Br. Indian Ocean Ter.":"英領インド洋地域","Falkland Is.":"フォークランド諸島","Cayman Is.":"ケイマン諸島","British Virgin Is.":"英領バージン諸島","Turks and Caicos Is.":"タークス・カイコス諸島","Pitcairn Is.":"ピトケアン諸島","St. Vin. and Gren.":"セントビンセント・グレナディーン","St. Kitts and Nevis":"セントクリストファー・ネービス","São Tomé and Principe":"サントメ・プリンシペ","Micronesia":"ミクロネシア連邦"};
