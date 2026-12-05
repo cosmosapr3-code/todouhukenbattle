@@ -145,6 +145,19 @@ svg#map.dragging{cursor:grabbing}
 .divider{text-align:center;font-size:10.5px;color:var(--ink3);margin:10px 0;font-family:system-ui,sans-serif}
 .typing{font-size:11px;color:var(--ink3);letter-spacing:.2em}
 .inputbar{display:flex;gap:6px;align-items:center;padding:7px 8px;border-top:1px solid #e7dcc6;background:#f9f3e6;flex:0 0 auto}
+.action-compose{display:flex;flex:0 0 auto;flex-direction:column;gap:6px;padding:8px;border-top:1px solid #e7dcc6;background:#f9f3e6;min-width:0}
+.action-compose-main{display:flex;align-items:stretch;gap:7px;width:100%;min-width:0}
+.action-compose-main input{display:block;flex:1 1 auto;width:0;min-width:0;height:40px;border:1px solid #cdbb99;border-radius:9px;background:#fffdf7;padding:8px 11px;font-size:13px;color:var(--ink)}
+.action-compose-main input:focus{outline:2px solid #e6d6b4;border-color:var(--line2)}
+.action-compose-main .action-add{width:40px;height:40px;border-radius:9px;font-size:18px}
+.action-compose-tools{display:flex;align-items:center;gap:8px;min-width:0}
+.action-compose-tools .mic{width:32px;height:32px;font-size:13px}
+.action-compose-note{flex:1 1 auto;min-width:0;font-size:10px;line-height:1.35;color:var(--ink3)}
+.action-compose-tools .end-inline{min-width:100px;height:34px;padding:6px 10px}
+.act>span:nth-child(2){flex:1 1 auto;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.act .x{flex:0 0 auto}
+@media(max-width:980px){.action-compose-main input{height:42px;font-size:13px}.action-compose-tools .end-inline{min-width:104px}}
+
 .inputbar input[type=text]{flex:1;min-width:0;border:1px solid var(--line);background:#fffdf7;border-radius:18px;
  padding:6px 11px;font-size:12.3px;color:var(--ink)}
 .inputbar input[type=text]:focus{outline:2px solid #e6d6b4;border-color:var(--line2)}
@@ -961,11 +974,16 @@ svg#map{
         <button class="btn sm" type="button" onclick="openAllianceGroups()">🤝 同盟グループ管理</button>
         <span id="alliance-group-summary">グループ未作成</span>
       </div>
-      <div class="inputbar">
-        <button class="mic" title="音声入力" onclick="voiceInput()">🎙</button>
-        <input id="action-input" type="text" placeholder="AIに自由な文章で指示…（例：北海道と交易協定を結び、東北の交通網を整備して）" onkeydown="if(event.key==='Enter')addAction()">
-        <button class="send" title="行動を追加" onclick="addAction()">＋</button>
-        <button class="btn primary end-inline" id="btn-end" onclick="endTurn()">ターン終了</button>
+      <div class="action-compose" aria-label="ターン指示入力">
+        <div class="action-compose-main">
+          <input id="action-input" type="text" placeholder="指示を入力…（例：北海道と交易協定を結ぶ）" onkeydown="if(event.key==='Enter'){event.preventDefault();addAction()}">
+          <button class="send action-add" title="この指示を追加" aria-label="指示を追加" onclick="addAction()">＋</button>
+        </div>
+        <div class="action-compose-tools">
+          <button class="mic" title="音声入力" aria-label="音声入力" onclick="voiceInput()">🎙</button>
+          <span class="action-compose-note">指示は最大3件まで予約できます</span>
+          <button class="btn primary end-inline" id="btn-end" onclick="endTurn()">ターン終了</button>
+        </div>
       </div>
     </section>
 
@@ -1882,7 +1900,7 @@ function queueOverseasSpecialAction(countryId,kind,mode=""){
 }
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
- if(S.ap<=0){toast("このターンの指示枠を使い切りました。次のターンまでお待ちください。");return;}
+ if(S.ap<=0){toast("このターンの指示枠（3件）を使い切りました。ターン終了後に次の指示を出せます。");return;}
  const c=findOverseasCountry(txt);if(!c){toast("相手国を読み取れませんでした。国名を入れてください。");return;}
  const kind=overseasOrderType(txt);S.actions.push({text:txt,label:overseasOrderLabel(txt),overseas:true,countryId:c.id,kind:kind});
  S.ap--;inp.value="";toast(c.name+"への指示を準備しました。");renderAll();save();
@@ -3272,7 +3290,7 @@ function addAction(){
   const inp=document.getElementById("action-input");
   const txt=inp.value.trim(); if(!txt) return;
   if(allianceGroupCommand(txt)){inp.value="";renderAll();save();return;}
-  if(S.ap<=0){toast("このターンの指示枠を使い切りました。世界時間を進めてください。");return;}
+  if(S.ap<=0){toast("このターンの指示枠（3件）を使い切りました。ターン終了後に次の指示を出せます。");return;}
   const parsed=localOrderPlan(txt),lab="AIに指示："+labelOf(parsed.intent,findPlaces(txt));
   S.actions.push({text:txt,label:lab});
   S.ap--;inp.value="";
