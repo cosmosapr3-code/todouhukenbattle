@@ -2600,15 +2600,21 @@ function frontierOf(target){
   const own=NB[target].filter(n=>isPlayerFriendlyTile(n));
   return own;
 }
-function playerAtk(){
+function playerAtk(options={}){
   const t=playerTiles(); if(!t.length) return 10;
-  const mil=t.reduce((a,i)=>a+S.mil[i],0)/t.length;
+  const mil=t.reduce((a,i)=>a+(Number(S.mil[i])||0),0)/t.length;
+  const reserve=Math.max(0,Number(S.troops)||0);
   const allyPower=S.owner.filter(o=>o!==S.player&&!!S.ally?.[o]).length;
-  return (mil*0.6+S.troops*0.11+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16))*difficultyConfig().playerPower;
+  // 予備兵力も攻撃に参加する。以前の0.11係数では、画面に表示される兵力が攻撃力へ十分反映されなかった。
+  const base=mil*0.6+reserve*0.16+(S.morale-50)*0.5+Math.min(allyPower,6)*2.6+rnd(0,16);
+  const tactic=options.electricAttack?1.18:1;
+  return base*difficultyConfig().playerPower*tactic;
 }
 function defOf(t){
   const own=S.owner[t], size=ownedBy(own);
-  return S.mil[t]*0.58+Math.min(size,8)*2.6+rnd(0,14);
+  // 難易度設定にあるAI防衛補正を実際の守備力へ適用する。
+  const base=(Math.max(0,Number(S.mil[t])||0)*0.58+Math.min(size,8)*2.6+rnd(0,14));
+  return base*(difficultyConfig().aiDefense||1);
 }
 function lossOf(x){ return Math.max(1,Math.round(x*0.16)); }
 
@@ -2642,7 +2648,7 @@ function hasChatAllianceAcceptance(targetId,leaderId){
 }
 
 /* ================= プレイヤー行動 ================= */
-function resolveAction(text){
+function resolveAction(text,options={}){
   const places=findPlaces(text);
   const intents=detectIntents(text);
   const main=intents[0]||(places.length?"invite":"invite");
@@ -2658,25 +2664,27 @@ function resolveAction(text){
     else if(S.funds<6){ msg="軍资金が尽きかけている。交易か内政で資金を確保せよ。"; }
     else{
       S.funds-=6;
-      const A=playerAtk(), D=defOf(tgt);
+      const electricAttack=!!options.electricAttack;
+      const A=playerAtk({electricAttack}),D=defOf(tgt);
       const oldOwner=S.owner[tgt];
+      const battleScore="（攻撃力 "+Math.round(A)+" ／ 防衛力 "+Math.round(D)+"）";
       if(A>D){
         const territoryChanges=captureTerritory(tgt,S.player);
         S.mil[tgt]=Math.round(S.mil[tgt]*0.86);
         S.troops-=lossOf(S.troops*0.22); S.morale=clamp(S.morale+4,0,100);
         const defeatedFaction=oldOwner===tgt&&territoryChanges.length>1;
-        msg=defeatedFaction
+        msg=(defeatedFaction
           ?`${P.name}軍が${byId(tgt).name}の本拠地を制圧。${byId(oldOwner).name}勢力の残存領土もすべて降伏した。`
-          :`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`;
+          :`${P.name}軍が${byId(tgt).name}を制圧した。勢力図が塗り替わる。`)+battleScore;
         ev.push({k:"capture",tile:tgt,territoryChanges,from:oldOwner,a:S.player,b:oldOwner,cap:`${P.name}軍、${byId(tgt).name}を制圧`,
-          e:"⚔",art:"war",body:defeatedFaction
+          e:"⚔",art:"war",body:(defeatedFaction
             ?`${byId(tgt).name}の本拠地が陥落し、${byId(oldOwner).name}勢力は降伏。支配下にあった県も${P.name}の領土となった。`
-            :`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`});
+            :`${byId(tgt).name}の守備隊は崩れ、${P.name}の旗が翻った。${byId(oldOwner).name}は深い遺恨を抱く。`)+battleScore});
       }else{
         S.troops-=lossOf(S.troops*0.5); S.morale=clamp(S.morale-5,0,100);
-        msg=`${byId(tgt).name}の防備は固い。攻撃は跳ね返された。`;
+        msg=`${byId(tgt).name}の防備は固く、攻撃は跳ね返された。`+battleScore;
         ev.push({k:"fail",tile:tgt,a:S.player,b:oldOwner,cap:`${byId(tgt).name}攻略に失敗`,e:"🛡",art:"war",
-          body:`${P.name}軍は${byId(tgt).name}の前線で足を止めた。損害は小さくない。`});
+          body:`${P.name}軍の攻撃は${byId(tgt).name}の防衛線で止まった。`+battleScore});
       }
     }
   }
@@ -4470,7 +4478,8 @@ function executePlannedDirective(plan,originalText){
  const plannedTarget=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<47
   ?plan.target:(textTargets.length?textTargets[0].id:null);
  const targetText=plannedTarget!==null?PREFS[plannedTarget].name:"";
- const result=resolveAction(verb+(targetText?" "+targetText:""));
+ const electricAttack=plan.intent==="attack"&&/(?:電撃|電光石火|奇襲|急襲|速攻)/.test(String(originalText||""));
+ const result=resolveAction(verb+(targetText?" "+targetText:""),{electricAttack});
  if(result.msg)result.msg="AI判断："+plan.reason+" "+result.msg;
  return result;
 }
@@ -5308,7 +5317,7 @@ function openSettings(){
     <div class="field"><label>プレイヤー</label>
       <input type="text" value="${esc(playerLabel())} ／ ${esc(playerStatusLabel())}" disabled></div>
     <div class="field"><label>世界の難易度</label>
-      <select id="s-difficulty" class="difficulty-select">
+      <select id="s-difficulty" class="difficulty-select" onchange="setBattleDifficulty(this.value)">
         <option value="easy" ${S.difficulty==="easy"?"selected":""}>イージー</option>
         <option value="normal" ${S.difficulty==="normal"?"selected":""}>ノーマル</option>
         <option value="hard" ${S.difficulty==="hard"?"selected":""}>ハード</option>
@@ -5373,6 +5382,11 @@ function openSimulator(){openWorldStatus();}
 function setWorldDifficulty(key){
  if(!WORLD_DIFFICULTIES[key]||!S)return;S.difficulty=key;save();renderAll();
  toast("難易度を"+WORLD_DIFFICULTIES[key].label+"に変更しました");renderWorldStatus();
+}
+function setBattleDifficulty(key){
+ if(!WORLD_DIFFICULTIES[key]||!S)return;
+ S.difficulty=key;save();
+ toast("難易度を"+WORLD_DIFFICULTIES[key].label+"に変更しました。次の戦闘から適用されます。");
 }
 function openWorldStatus(){ensureWorldAIState();renderWorldStatus();openModal("m-world-status");}
 function renderWorldStatus(){
