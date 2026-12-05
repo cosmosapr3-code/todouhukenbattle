@@ -1516,7 +1516,7 @@ function overseasHistoricFormFor(country){
 function overseasHistoricMapName(country,form){
  if(!country)return "カッコク";
  if(HISTORIC_MAP_KATAKANA[form?.id])return HISTORIC_MAP_KATAKANA[form.id];
- return WORLD_MAP_KATAKANA_NAMES[String(country.mapNumericId||"").padStart(3,"0")]||country.name||"カッコク";
+ return country.mapJapaneseName||WORLD_MAP_NAME_JA[country.mapEnglishName]||country.name||WORLD_MAP_KATAKANA_NAMES[String(country.mapNumericId||"").padStart(3,"0")]||"世界の国";
 }
 function overseasDisplayName(country){
  if(!country)return "カッコク";
