@@ -1573,10 +1573,11 @@ function recordOverseasAttackDialogue(defender,attacker,war,progress,mode,events
 }
 function processOverseasIndependence(events){
  const o=S?.overseas;if(!o)return;
+ // イージーでは占領地域の自動独立判定そのものを停止する。
+ if(S.difficulty==="easy")return;
  o.countries.forEach(c=>{
   if(!overseasCountryAlive(c)||!c.annexedBy||Number(c.occupationPercent)<95||c.independenceBlocked)return;
-  const support=Number(c.independenceSupport)||0;
-  const baseChance=S.difficulty==="easy"?(support>0?.002:0):(({normal:.012,hard:.055,veryhard:.14,nightmare:.28})[S.difficulty]||.012);
+  const baseChance=({normal:.012,hard:.055,veryhard:.14,nightmare:.28})[S.difficulty]||.012;
   c.occupationTurns=Math.max(0,Number(c.occupationTurns)||0)+1;
   const occupier=o.countries.find(x=>x.id===c.annexedBy);
   const ratio=(Number(c.military)||30)/Math.max(30,Number(occupier?.military)||100);
@@ -4894,6 +4895,28 @@ function startOverseasChat(id,factionId="central",focusInput=true){
   :"こんにちは。"+display+"の代表です。"+overseasFactionProfile(country,faction)+" 今日はどんな話をしましょうか？"});
  closeModal("m-chat-picker");renderMap();renderChatHead();renderChat();if(focusInput)focusChat();save();
 }
+function toggleOverseasIndependenceBlock(countryId){
+ ensureOverseasState();
+ if(S.ap<=0){toast("行動力が足りません。次のターンに設定できます。");return;}
+ const country=S.overseas.countries.find(x=>x.id===String(countryId));
+ if(!country||country.annexedBy!=="japan"||Number(country.occupationPercent)<95){toast("日本の占領下にある国だけ独立阻止を設定できます。");return;}
+ if(country.independenceBlocked){
+  country.independenceBlocked=false;
+  const line=overseasDisplayName(country)+"の独立阻止を解除しました。";
+  S.overseas.log.unshift({turn:S.overseas.turn,text:line});
+  S.ap=Math.max(0,S.ap-1);
+  toast("独立阻止を解除しました。");
+ }else{
+  if(Number(S.overseas.funds)<20){toast("国際予算が足りません（20億必要）。");return;}
+  S.overseas.funds-=20;
+  country.independenceBlocked=true;
+  const line=overseasDisplayName(country)+"の独立阻止を即時設定。占領が続く限り独立できません。";
+  S.overseas.log.unshift({turn:S.overseas.turn,text:line});
+  S.ap=Math.max(0,S.ap-1);
+  toast("独立阻止を設定しました。");
+ }
+ renderAll();save();
+}
 function renderOverseasChatActions(country){
  const actions=$("overseas-chat-actions");if(!actions)return;
  let html="";
@@ -4902,7 +4925,7 @@ function renderOverseasChatActions(country){
  if(country.annexedBy&&Number(country.occupationPercent)>=95)
   html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'independence\')">🕊 独立を支援</button>';
  if(country.annexedBy==="japan"&&Number(country.occupationPercent)>=95)
-  html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'block_independence\')">' +(country.independenceBlocked?"🔓 独立阻止を解除":"🛡 独立を阻止") +'</button>';
+  html+='<button class="btn sm" onclick="toggleOverseasIndependenceBlock(\''+id+'\')">' +(country.independenceBlocked?"🔓 独立阻止を解除":"🛡 独立を阻止") +'</button>';
  if(activeWars.length){
   html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'support\')">⚔ この国側を支援</button>'+
    '<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'disrupt\')">✋ 戦いを妨害・仲裁</button>';
