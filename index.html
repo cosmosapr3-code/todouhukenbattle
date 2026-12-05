@@ -304,9 +304,6 @@ svg#map{max-height:100%;overflow:visible}
 /* Always-on world AI */
 .difficulty-select{width:100%;border:1px solid var(--line);border-radius:7px;background:#fffdf7;padding:8px 10px;color:var(--ink);font:inherit;font-size:12px}
 .difficulty-field{max-width:420px}
-.world-clock-btn{border-color:#b8a37f;background:#f8f0df}
-.world-clock-btn.running{background:#e8f1e5;border-color:#9bb08f;color:#476341}
-.world-clock-btn.paused{background:#f8e9df;border-color:#d2a58b;color:#965536}
 .world-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .world-status-stat{border:1px solid #e2d5bd;background:#faf5e9;border-radius:8px;padding:9px}
 .world-status-stat b{display:block;font:700 19px system-ui,sans-serif;color:#5b4830;margin-top:4px}
@@ -315,7 +312,7 @@ svg#map{max-height:100%;overflow:visible}
 .world-status-card h3{font-size:12px;margin:0 0 8px;color:#765c39}
 .world-agent-row{display:grid;grid-template-columns:1.1fr .8fr 1fr .8fr;gap:6px;padding:6px 3px;border-bottom:1px solid #eee4d2;font-size:10.5px;align-items:center}
 .world-event{padding:6px 2px;border-bottom:1px dotted #dccdb0;font-size:10.5px;line-height:1.65}
-@media(max-width:760px){.world-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.world-status-columns{grid-template-columns:1fr}.counters .world-clock-btn{display:none}}
+@media(max-width:760px){.world-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.world-status-columns{grid-template-columns:1fr}}
 
 /* AIワールド */
 .sim-sheet{width:min(1220px,96vw);max-width:96vw;height:min(850px,90vh)}
@@ -950,7 +947,7 @@ svg#map{
       <span class="chip" id="ap-chip">行動力 <b id="c-ap">3</b>/3</span>
       <button class="btn header-action" onclick="openNews()">▤ イベント</button>
       <button class="btn header-action" onclick="openHelp()">♧ アドバイザー</button>
-      <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action" id="overseas-notifications-button" style="display:none" onclick="openOverseasNotifications()">🔔 通知 <b id="overseas-notification-count">0</b></button><button class="btn header-action world-clock-btn" id="world-clock-btn" onclick="toggleWorldClock()">▶ 世界時間</button>
+      <button class="btn header-action" onclick="openWorldStatus()">✧ AIワールド</button><button class="btn header-action" id="overseas-notifications-button" style="display:none" onclick="openOverseasNotifications()">🔔 通知 <b id="overseas-notification-count">0</b></button>
       <button class="btn header-action" onclick="openSettings()">⚙ 設定</button>
       <button class="btn header-action chat-toggle" id="chat-visibility-toggle" type="button" aria-controls="chat-panel" aria-expanded="true" onclick="toggleChatPanel()">💬 チャット非表示</button>
     </div>
@@ -1123,7 +1120,7 @@ svg#map{
 <div class="modal" id="m-world-status"><div class="sheet" style="max-width:min(900px,95vw)">
 <div class="sh-head"><h2>AIワールド — 常時シミュレーション</h2><button class="x" onclick="closeModal('m-world-status')">✕</button></div>
 <div class="sh-body" id="world-status-body"></div>
-<div class="sh-foot"><button class="btn" onclick="toggleWorldClock()">世界時間の一時停止 / 再開</button><button class="btn primary" onclick="closeModal('m-world-status')">閉じる</button></div>
+<div class="sh-foot"><button class="btn primary" onclick="closeModal('m-world-status')">閉じる</button></div>
 </div></div>
 <div class="modal" id="m-overseas-notifications"><div class="sheet" style="max-width:min(620px,94vw)">
  <div class="sh-head"><h2>🔔 世界編の通知</h2><button class="x" onclick="closeModal('m-overseas-notifications')">✕</button></div>
@@ -2234,7 +2231,7 @@ async function endOverseasTurn(autoTick=false){
   OVERSEAS_TURN_EVENT_SAVED_VIEW={...MAP_VIEW};OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=true;
   renderAll();save();showOverseasTurnEvents(events);toast("世界編 第"+S.overseas.turn+"ターンを処理しました。継続戦線"+overseasActiveWarCount()+"件");
  }catch(err){console.error("overseas turn failed",err);toast("海外編のターン処理に失敗しました。状態を保存して再試行できます。");save();}
- finally{OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;updateWorldClockUI();}
+ finally{OVERSEAS_TURN_EVENT_SEQUENCE_ACTIVE=false;WORLD_TICK_BUSY=false;if(btn)btn.disabled=false;}
 }
 function renderOverseasTimeline(){
  const o=S.overseas,partners=overseasPartners().length,wars=o.wars||[],empireMission=japanEmpireMissionStatus();
@@ -3290,25 +3287,9 @@ function labelOf(k,places){
 }
 function removeAction(i){ S.actions.splice(i,1); S.ap=Math.min(3,S.ap+1); renderAll(); save(); }
 
-let WORLD_TIMER=null,WORLD_RUNNING=false,WORLD_TICK_BUSY=false;
-const WORLD_TICK_MS=18000;
-function updateWorldClockUI(){
- const b=$("world-clock-btn");if(!b)return;
- b.textContent=WORLD_RUNNING?"Ⅱ 自動進行・稼働中":"▶ 自動進行・停止中";
- b.classList.toggle("running",WORLD_RUNNING);b.classList.toggle("paused",!WORLD_RUNNING);
- b.title=WORLD_RUNNING?"クリックで自動ターン進行を停止":"クリックすると18秒ごとの自動ターン進行を開始";
-}
-function startWorldClock(){
- if(WORLD_TIMER)clearInterval(WORLD_TIMER);WORLD_RUNNING=true;
- WORLD_TIMER=setInterval(()=>{if(WORLD_RUNNING&&S&&!S.over&&!document.getElementById("m-start")?.classList.contains("open")&&!WORLD_TICK_BUSY&&!WORLD_TURN_EVENT_ACTIVE)endTurn(true);},18000);
- updateWorldClockUI();
-}
-function toggleWorldClock(){
- WORLD_RUNNING=!WORLD_RUNNING;if(WORLD_RUNNING&&!WORLD_TIMER)startWorldClock();
- updateWorldClockUI();toast(WORLD_RUNNING?"世界時間を再開しました":"世界時間を一時停止しました");
-}
-async function endTurn(autoTick=false){
- if(S&&S.phase==="overseas"){await endOverseasTurn(autoTick);return;}
+let WORLD_TICK_BUSY=false;
+function endTurn(){
+ if(S&&S.phase==="overseas"){endOverseasTurn();return;}
  if(!S||S.over||WORLD_TICK_BUSY||WORLD_TURN_EVENT_ACTIVE)return;
  const directText=$("action-input")?.value.trim();
  if(directText){if(S.ap<=0){toast("このターンの指示枠を使い切りました。");return;}addAction();}
@@ -3319,7 +3300,7 @@ async function endTurn(autoTick=false){
   const turnOwnerStart=S.owner.slice();
   const ev=[],pending=S.actions.slice();S.actions=[];
   for(const action of pending){
-   const plan=await planPlayerDirective(action.text),steps=Array.isArray(plan.steps)&&plan.steps.length?plan.steps:[plan];
+   const plan=planPlayerDirective(action.text),steps=Array.isArray(plan.steps)&&plan.steps.length?plan.steps:[plan];
    for(const step of steps){
     const result=executePlannedDirective(step,action.text);
     if(result.msg)ev.push({type:"player",cap:result.msg});
@@ -3329,7 +3310,7 @@ async function endTurn(autoTick=false){
   }
   const inc=incomeNow();S.funds+=inc;S.troops=Math.max(0,S.troops+Math.round(1.2+playerTiles().length*.15));
   S.morale=clamp(S.morale+(S.morale<45?2:-1),0,100);
-  const ai=await aiPhase(ev);
+  const ai=aiPhase(ev);
   S.turn++;S.day+=3;S.ap=3;S.defBoost=0;
   pushNews(buildNews(ev,ai));buildScenes(ev,ai);checkOver();
   const reportEvents=ev.filter(e=>e&&(e.cap||e.body)).map(e=>({
@@ -3358,7 +3339,7 @@ async function endTurn(autoTick=false){
   if(sequenceEvents.length)playNextWorldTurnEvent();
   toast("第"+resolvedTurn+"ターンを処理しました。出来事を順番に再生します。");
  }catch(err){console.error("world turn failed",err);toast("ターン処理でエラーが発生しました。状態を保存して再試行できます。");save();}
- finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=!!WORLD_TURN_EVENT_ACTIVE;updateWorldClockUI();}
+ finally{WORLD_TICK_BUSY=false;if(btn)btn.disabled=!!WORLD_TURN_EVENT_ACTIVE;}
 }
 
 /* ---- AI勢力の行動 ---- */
@@ -3514,124 +3495,13 @@ function localAutonomousPhase(ev,skipIds){
   setAIPairRelation(a,b,r+drift);
  }
 }
-async function externalWorldAIDecisions(ev){
- const cfg=aiCfg(),active=[...new Set(S.owner)].filter(id=>id!==S.player);
- if(!active.length)return false;
- const agents=active.map(id=>{
-  const tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0),neighbors=neighboringAIBlocs(id);
-  return {
-   id:id,name:PREFS[id].name,personality:TR_NAME[PREFS[id].tr],personality_note:TR_DESC[PREFS[id].tr],
-   goal:S.aiGoals[id],territories:tiles.map(i=>PREFS[i].name),
-   treasury:Math.round(S.aiTreasury[id]),trust:Math.round(S.aiTrust[id]),
-   average_economy:Math.round(tiles.reduce((v,i)=>v+S.eco[i],0)/Math.max(1,tiles.length)),
-   average_military:Math.round(tiles.reduce((v,i)=>v+S.mil[i],0)/Math.max(1,tiles.length)),
-   neighbors:neighbors.map(n=>({id:n.owner,name:PREFS[n.owner].name,borders:n.border,
-    relationship:Math.round(aiPairRelation(id,n.owner)),already_allied:!!S.aiPacts[id][n.owner]})),
-   recent_memory:(S.aiMemory[id]||[]).slice(0,3).map(m=>m.text)
-  };
- });
- const prompt="あなたは47都道府県の世界シミュレーションを統括する複数エージェントAIです。"+
-  "各県は独立した政治主体で、自分の目標・性格・資金・歴史的記憶・近隣関係を踏まえて、今ターンの政策を一つだけ選びます。"+
-  "選べるactionは invest, defense, recruit, trade, treaty, culture, policy のみ。"+
-  "targetは与えられた隣接県のidのみ。必要ない場合null。"+
-  "全県に同じ行動をさせず、それぞれの性格・情勢に沿って異なる判断をしてください。"+
-  "treatyは関係が悪い相手へ無理に申し込まない。軍事作戦の詳細は考えず、国境防衛や経済・外交の抽象的な結果だけを扱う。"+
-  "各県のreasonは短い公開用要約、dialogueは自信があり少し偉そうで威厳のある自然な日本語にしてください。相手を罵倒せず、県の個性を出し、同じ定型文を繰り返さない。思考過程の逐語的な説明は出さず、JSONだけ返してください。"+
-  '形式: {"decisions":[{"id":県id,"action":"上記のaction","target":相手県idまたはnull,"reason":"短い理由","dialogue":"会話文"}]}'+
-  "難易度: "+difficultyConfig().label+"。国家一覧: "+JSON.stringify(agents);
- let response;
- try{
-  response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
-   method:"POST",headers:aiRequestHeaders(cfg),
-   body:JSON.stringify({model:cfg.model,temperature:.3,max_tokens:2200,
-    messages:[{role:"system",content:"あなたは都道府県ワールドシミュレーションの複数AI国家を担当します。思考過程は出さず、指定JSONだけ返してください。"},
-     {role:"user",content:prompt}]})
-  },18000);
- }catch(err){
-  if(err&&err.name==="AbortError")throw new Error("世界AIの判断が18秒でタイムアウトしました。内蔵AIでこのターンを処理します。");
-  throw err;
- }
- if(!response.ok)throw new Error("HTTP "+response.status);
- const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
- const data=JSON.parse(raw.trim()),decisions=Array.isArray(data.decisions)?data.decisions:[];
- const allowed=new Set(["invest","defense","recruit","trade","treaty","culture","policy"]);
- const seen=new Set();
- let talkCount=0;
- for(const d of decisions){
-  const id=Number(d.id);
-  if(!active.includes(id)||seen.has(id)||!allowed.has(d.action))continue;
-  seen.add(id);
-  const p=PREFS[id],tiles=S.owner.map((o,i)=>o===id?i:-1).filter(i=>i>=0);
-  if(!tiles.length)continue;
-  const near=neighboringAIBlocs(id),targetId=(d.target!==null&&d.target!==undefined&&d.target!==""&&Number.isInteger(Number(d.target)))?Number(d.target):null;
-  const target=near.find(n=>n.owner===targetId)||null;
-  const weakest=tiles.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
-  const reason=String(d.reason||"現在の情勢と長期目標を比較して判断。").slice(0,180);
-  const quote=String(d.dialogue||"地域の安定と双方の利益を考え、協力の可能性を探りたい。").slice(0,220);
-  S.aiPolicies[id]=({invest:"産業・インフラ投資",defense:"国境防衛の強化",recruit:"兵力の増強",trade:"交易・物流の拡大",treaty:"外交協定の交渉",culture:"文化・教育交流",policy:"住民生活・公共政策"})[d.action];
-  if(d.action==="invest"){
-   const spend=Math.min(S.aiTreasury[id],ri(5,14));S.aiTreasury[id]-=spend;
-   S.eco[weakest]=clamp(S.eco[weakest]+Math.round(2+spend*.16),10,220);
-  }else if(d.action==="defense"){
-   const front=tiles.filter(i=>NB[i].some(n=>S.owner[n]!==id)),place=front.length?pick(front):pick(tiles);
-   S.mil[place]=clamp(S.mil[place]+Math.max(1,Math.round(2*difficultyConfig().aiDefense)),15,120);
-  }else if(d.action==="recruit"){
-   const front=tiles.filter(i=>NB[i].some(n=>S.owner[n]!==id)),place=front.length?pick(front):pick(tiles);
-   S.mil[place]=clamp(S.mil[place]+Math.round(2.5*difficultyConfig().aiMilitary),15,120);
-   S.aiTreasury[id]=Math.max(0,S.aiTreasury[id]-3);
-  }else if((d.action==="trade"||d.action==="treaty"||d.action==="culture")&&target){
-   const other=target.owner;
-   if(d.action==="trade"){
-    const theirs=target.tiles.slice().sort((a,b)=>S.eco[a]-S.eco[b])[0];
-    S.eco[weakest]=clamp(S.eco[weakest]+2,10,220);S.eco[theirs]=clamp(S.eco[theirs]+2,10,220);
-    setAIPairRelation(id,other,aiPairRelation(id,other)+3);
-    logAIDiplomacy(id,other,quote,"trade");
-   }else if(d.action==="culture"){
-    setAIPairRelation(id,other,aiPairRelation(id,other)+4);
-    S.aiTrust[id]=clamp(S.aiTrust[id]+1,0,100);
-    logAIDiplomacy(id,other,quote,"culture");
-   }else{
-    const current=aiPairRelation(id,other),accept=clamp(.3+current*.006+difficultyConfig().treatyBonus,.05,.94);
-    if(!S.aiPacts[id][other]&&Math.random()<accept){
-     S.aiPacts[id][other]=S.aiPacts[other][id]=true;setAIPairRelation(id,other,current+10);
-     logAIDiplomacy(id,other,quote,"treaty");
-     ev.push({k:"treaty",a:id,b:other,cap:PREFS[id].name+"と"+PREFS[other].name+"が協力協定を締結。",e:"🤝",art:"diplo",body:quote});
-    }else if(!S.aiPacts[id][other])setAIPairRelation(id,other,current-2);
-   }
-  }else if(d.action==="policy"){
-   S.aiTrust[id]=clamp(S.aiTrust[id]+ri(1,3),0,100);
-   tiles.forEach(i=>S.eco[i]=clamp(S.eco[i]+.4,10,220));
-  }
-  rememberAIDecision(id,reason);
-  if(talkCount<3){
-   const interpersonal=(d.action==="trade"||d.action==="culture"||(d.action==="treaty"&&target&&S.aiPacts[id][target.owner]));
-   if(interpersonal&&target){
-    recordWorldTalk(id,target.owner,quote,d.action);
-    recordWorldTalk(target.owner,id,worldTalkReply(target.owner,d.action),d.action);
-    talkCount+=2;
-   }else if(!interpersonal){
-    recordWorldTalk(id,null,quote,d.action);talkCount++;
-   }
-  }
-  if(Math.random()<.24)ev.push({k:"worldAI",cap:p.name+"のAI判断："+reason,e:"🧠",art:"politics",body:p.name+"は"+S.aiPolicies[id]+"を選択。"});
- }
- return seen;
-}
-async function aiAutonomousPhase(ev){
- if(aiOn()){
-  try{
-   const processed=await externalWorldAIDecisions(ev);
-   if(processed&&processed.size){localAutonomousPhase(ev,processed);return;}
-  }catch(err){
-   console.warn("external world AI fallback",err);
-   S.aiLog.unshift({turn:S.turn,text:"外部AIに接続できなかったため、このターンは内蔵AIへ切り替え。"});
-  }
- }
- localAutonomousPhase(ev);
+function aiAutonomousPhase(ev){
+ // 各県の政策判断は内蔵AIで即時処理し、ターンごとの外部AI通信待ちをなくす。
+ return localAutonomousPhase(ev);
 }
 
-async function aiPhase(ev){
- await aiAutonomousPhase(ev);const cfg=difficultyConfig();
+function aiPhase(ev){
+ aiAutonomousPhase(ev);const cfg=difficultyConfig();
  const out={attacks:[],lost:false,gained:false},blocsNow=blocs().filter(b=>b.owner!==S.player),targets=[];
  blocsNow.forEach(b=>{
   const edges=frontsOf(b.owner).filter(e=>S.owner[e.to]!==b.owner);if(!edges.length)return;
@@ -4425,58 +4295,11 @@ function localOrderPlan(text){
  });
  return {intent:steps[0].intent,target:steps[0].target,reason:steps.map(x=>x.reason).join(" "),steps:steps,source:"内蔵AI・意味解析"};
 }
-async function planPlayerDirective(text){
- const explicitSupport=parseExplicitTroopTransfer(text);
- if(explicitSupport){
-  const reason=PREFS[explicitSupport.target].name+"への兵力移送を直接実行します。";
-  return {intent:"support",target:explicitSupport.target,amount:explicitSupport.amount,reason,
-   steps:[{intent:"support",target:explicitSupport.target,amount:explicitSupport.amount,reason}],
-   source:"内蔵AI・兵力移送の直接解析"};
- }
- const fallback=localOrderPlan(text),cfg=aiCfg();
- if(!aiOn())return fallback;
- try{
-  const snapshot=gameSnapshotFor(S.player);
-  const prompt="日本語の自然文によるゲーム指示を意味で解釈してください。単語の一致だけで決めず、文脈・否定・条件・対象県・複数の依頼を読み取ります。"+
-   "利用可能なintent: attack, ally, support, trade, invest, recruit, defense, recon, sabotage, threat, demand, invite。"+
-   "複数の行動が明記されている場合は、重要な順に最大3件をactionsに分ける。否定された行動は実行しない。"+
-   "意味が完全には特定できなくてもclarifyは返さない。最も近い行動へ分類する。どうしても実行行動が分からない自由文はinvite（評議・会談）に分類する。兵力を送る・援軍を出す・派兵する指示はsupportに分類する。"+
-   "対象は47都道府県の名前またはnull。ゲーム内にない結果を捏造しない。JSONだけ返してください。"+
-   '形式: {"actions":[{"intent":"上記","target":"都道府県名またはnull","reason":"実行判断の短い説明"}]}'+
-   "世界の状況: "+JSON.stringify(snapshot)+"\nプレイヤーの指示: "+text;
-  const response=await fetchAIWithRetry(cfg.endpoint.replace(/\/$/,"")+"/chat/completions",{
-   method:"POST",headers:aiRequestHeaders(cfg),
-   body:JSON.stringify({model:cfg.model,temperature:.15,max_tokens:600,response_format:{type:"json_object"},
-    messages:[{role:"system",content:"あなたは日本語の意図を理解するゲーム参謀AIです。JSONだけを返してください。"},{role:"user",content:prompt}]})
-  },20000);
-  if(!response.ok)throw new Error("HTTP "+response.status);
-  const payload=await response.json(),raw=payload?.choices?.[0]?.message?.content||"";
-  const parsed=JSON.parse(raw.replace(/```json|```/g,"").trim());
-  const allowed=new Set(ORDER_SEMANTIC_RULES.map(x=>x.intent));
-  const rawSteps=Array.isArray(parsed.actions)?parsed.actions:[parsed];
-  const steps=[];
-  for(const item of rawSteps.slice(0,3)){
-   if(!allowed.has(item.intent))continue;
-   let target=null;
-   if(typeof item.target==="number"&&item.target>=0&&item.target<47)target=item.target;
-   else if(typeof item.target==="string"){
-    const clean=item.target.replace(/[都府県]$/,"");
-    if(BY_NAME[clean])target=BY_NAME[clean].id;
-    else if(ALIAS_MAP[item.target]!==undefined)target=ALIAS_MAP[item.target];
-   }
-   if(target===null){
-    const match=findPlaces(text);
-    target=match.length?match[0].id:fallback.target;
-   }
-   steps.push({intent:item.intent,target:target,reason:String(item.reason||ORDER_REASONS[item.intent]||"指示を解釈しました。").slice(0,180)});
-  }
-  if(!steps.length)throw new Error("no valid actions");
-  return {intent:steps[0].intent,target:steps[0].target,reason:steps.map(x=>x.reason).join(" "),steps:steps,source:"外部AI（LLM）"};
- }catch(err){
-  console.warn("instruction LLM failed; semantic fallback",err);
-  return {...fallback,reason:fallback.reason+" 外部AIが応答できなかったため内蔵AIで判断しました。"};
- }
+function planPlayerDirective(text){
+ // ターン中は外部AI通信を待たず、入力文から行動と対象を即時に解析する。
+ return localOrderPlan(String(text||""));
 }
+
 function executePlannedDirective(plan,originalText){
  const command={attack:"侵攻",ally:"同盟",trade:"交易",recruit:"徴兵",defense:"防衛",
   recon:"偵察",sabotage:"工作",threat:"威圧",demand:"要求",invite:"会談"};
@@ -4773,7 +4596,7 @@ function renderHeader(){
    if(moraleChip)moraleChip.innerHTML='平均関係 <b id="c-morale">'+Math.round(S.overseas.countries.reduce((n,c)=>n+c.relation,0)/S.overseas.countries.length)+'</b>';
    $("c-ap").textContent=S.ap;$("btn-end").textContent=S.actions.length?"海外指示済み（"+S.actions.length+"件）・ターン進行":"海外ターン進行";
    const input=$("action-input");if(input)input.placeholder="海外の国名と行動を入力…（例：アメリカと協力協定を結ぶ）";
-   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";refreshOverseasNotificationButton();updateWorldClockUI();return;
+   const wb=document.querySelector(".worldbtn");if(wb)wb.textContent="🌐 国際連携状況";refreshOverseasNotificationButton();return;
   }
   const troopChip=$("c-troops")?.parentElement;if(troopChip)troopChip.style.display="";
   const state=document.querySelector(".top-state");if(state)state.innerHTML='<b id="c-turn">'+S.turn+'</b> ターン <span class="sep">／</span> 支配 <b id="c-own">'+playerTiles().length+'</b><span class="muted">/47</span>';
@@ -4789,7 +4612,7 @@ function renderHeader(){
   $("c-morale").textContent=S.morale;
   $("c-ap").textContent=S.ap;
   $("btn-end").textContent=S.actions.length?"AIに指示済み（"+S.actions.length+"件）・ターン進行":"ターン進行";
-  updateWorldClockUI();
+  
 }
 
 /* ---------- タイムライン ---------- */
@@ -5769,7 +5592,7 @@ function startWith(id,difficultyOverride=null,nameOverride=null,modeOverride=nul
  const name=nameOverride??$("player-name")?.value.trim()??"プレイヤー";
  const mode=modeOverride||$("player-mode")?.value||"prefecture";
  closeModal("m-start");closeModal("m-result");
- newGame(id,difficulty,name,mode);SEL=id;ensureWorldAIState();renderAll();startWorldClock();
+ newGame(id,difficulty,name,mode);SEL=id;ensureWorldAIState();renderAll();
  toast((mode==="independent"?"独立勢力":"所属："+PREFS[id].name)+"として開始（"+difficultyConfig().label+"）");
 }
 function startRandom(){
@@ -5778,16 +5601,15 @@ function startRandom(){
  startConfiguredGame();
 }
 function openNewGameSetup(){
- if(WORLD_TIMER){clearInterval(WORLD_TIMER);WORLD_TIMER=null;}
- WORLD_RUNNING=false;
  closeModal("m-result");
  $("btn-resume").style.display="none";
  buildStartGrid();
  openModal("m-start");
 }
+
 function resumeGame(){
  if(!S||S.over){openNewGameSetup();return;}
- closeModal("m-start");ensureWorldAIState();renderAll();startWorldClock();
+ closeModal("m-start");ensureWorldAIState();renderAll();
 }
 
 function voiceInput(){ startVoice("action-input"); }
@@ -5859,7 +5681,7 @@ function startVoice(target){
   loadPrefectureShapes();
   // 保存済みの旧ターン報告は履歴データとして残し、再開時に確認画面は表示しない。
   // 新規・再開とも自動ターン進行は停止状態。プレイヤーが指示して進行する。
-  WORLD_RUNNING=false;updateWorldClockUI();
+  
 })();
 
 document.addEventListener("keydown",e=>{
