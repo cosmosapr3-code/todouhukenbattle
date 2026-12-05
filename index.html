@@ -1526,7 +1526,50 @@ function overseasDisplayName(country){
 }
 function overseasMapName(country){return overseasDisplayName(country);}
 function overseasCountryAlive(country){return !!country&&!country.playerCountry;}
-function overseasCombatantAlive(country){return !!country&&(overseasCountryAlive(country)||(country.playerCountry&&country.id==="japan"));}
+function normalizeOverseasOccupierChains(countries){
+ const byId=new Map((countries||[]).map(c=>[c.id,c]));
+ const ultimateOwner=startId=>{
+  let id=String(startId||""),seen=new Set();
+  while(id){
+   if(id==="japan")return "japan";
+   if(seen.has(id))return "";
+   seen.add(id);
+   const owner=byId.get(id);if(!owner)return "";
+   if(!owner.annexedBy)return id;
+   id=String(owner.annexedBy);
+  }
+  return "";
+ };
+ (countries||[]).forEach(c=>{
+  if(!c?.annexedBy)return;
+  const root=ultimateOwner(c.annexedBy);
+  if(root&&root!==c.annexedBy){c.annexedBy=root;c.occupiedBy=root;}
+  if(c.annexedBy){
+   c.occupationPercent=100;
+   c.occupiedBy=c.annexedBy;
+   c.underJapaneseControl=c.annexedBy==="japan";
+  }
+ });
+}
+function transferOverseasConqueredTerritories(defeatedId,newOwnerId){
+ const o=S?.overseas;if(!o||!defeatedId||!newOwnerId)return [];
+ const countries=o.countries||[],before=new Map(countries.map(c=>[c.id,c.annexedBy||""]));
+ normalizeOverseasOccupierChains(countries);
+ const transferred=countries.filter(c=>c.id!==defeatedId&&before.get(c.id)!==(c.annexedBy||"")&&c.annexedBy===newOwnerId);
+ (o.wars||[]).forEach(w=>{
+  if(w&&w.active!==false&&(w.leftId===defeatedId||w.rightId===defeatedId))w.active=false;
+ });
+ (o.playerWars||[]).forEach(w=>{
+  if(w&&w.active!==false&&w.targetId===defeatedId){w.active=false;w.completed=true;w.progress=100;}
+ });
+ return transferred;
+}
+function overseasCombatantAlive(country){
+ return !!country&&(
+  (country.playerCountry&&country.id==="japan")||
+  (overseasCountryAlive(country)&&!country.annexedBy&&(Number(country.occupationPercent)||0)<100)
+ );
+}
 function isOverseasExpansionist(country){return !!country&&!!(country.historicalForm||(country.playerCountry&&country.id==="japan"&&S?.overseas?.japanEmpire));}
 function overseasJapanName(){return S?.overseas?.japanEmpire?"大日本帝国":"日本";}
 function overseasRegimePairKey(a,b){return [String(a),String(b)].sort().join("|");}
@@ -1815,6 +1858,8 @@ function ensureOverseasState(){
    partner:!!p.partner
   });
  });
+ // 旧セーブで占領国の配下に残っている領土も、最上位の支配国へ統一する。
+ normalizeOverseasOccupierChains(countries);
  const oldState=S.overseas||{},knownWars=Array.isArray(oldState.wars)?oldState.wars:[];
  const wars=makeOverseasWars().map(base=>{
   const oldWar=knownWars.find(w=>w&&(w.id===base.id||(w.leftId===base.leftId&&w.rightId===base.rightId)||(w.leftId===base.rightId&&w.rightId===base.leftId)));
@@ -2016,7 +2061,7 @@ function applyOverseasOrder(action,events){
 }
 function launchHistoricExpansionFronts(events){
  const o=S?.overseas;if(!o||!Array.isArray(o.wars))return;
- const countries=o.countries.filter(c=>overseasCountryAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire));
+  const countries=o.countries.filter(c=>overseasCombatantAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire));
  countries.forEach(c=>{
   if(!isOverseasExpansionist(c)||c.partner)return;
   const active=o.wars.filter(w=>w&&w.active!==false&&(w.leftId===c.id||w.rightId===c.id)).length;
@@ -2050,7 +2095,7 @@ function startOverseasRegimeWar(attacker,defender,events,reason="対立"){
 function advanceOverseasRegimeDiplomacy(events){
  const o=S?.overseas;if(!o)return;
  const betrayalRate=({easy:.025,normal:.07,hard:.14,veryhard:.24,nightmare:.36})[S.difficulty]||.07;
- const powers=o.countries.filter(c=>isOverseasExpansionist(c)&&(overseasCountryAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire)));
+  const powers=o.countries.filter(c=>isOverseasExpansionist(c)&&(overseasCombatantAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire)));
  const japan=o.japanEmpire?o.countries.find(c=>c.playerCountry&&c.id==="japan"):null;
  if(japan){
   powers.filter(c=>c.id!=="japan").forEach(c=>{
@@ -2096,8 +2141,8 @@ function advanceOverseasRegimeDiplomacy(events){
 }
 function launchOverseasRegimeConflicts(events){
  const o=S?.overseas;if(!o||!Array.isArray(o.wars))return;
- const powers=o.countries.filter(c=>isOverseasExpansionist(c)&&(overseasCountryAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire)));
- const peaceful=o.countries.filter(c=>overseasCountryAlive(c)&&!isOverseasExpansionist(c)&&!c.partner);
+  const powers=o.countries.filter(c=>isOverseasExpansionist(c)&&(overseasCombatantAlive(c)||(c.playerCountry&&c.id==="japan"&&o.japanEmpire)));
+  const peaceful=o.countries.filter(c=>overseasCombatantAlive(c)&&!isOverseasExpansionist(c)&&!c.partner);
  if(!powers.length||!peaceful.length)return;
  const maxActive=({easy:3,normal:5,hard:7,veryhard:9,nightmare:12})[S.difficulty]||5;
  let active=o.wars.filter(w=>w&&w.active!==false&&w.regimeConflict).length,started=0;
@@ -2181,7 +2226,9 @@ function advanceOverseasWorldConflict(events){
     line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦況を制し、相手国土の一部を獲得。獲得側の色が地図へ広がった（領土変化 "+Math.round(loser.occupationPercent)+"%）。";
     if(loser.occupationPercent>=100){
      loser.eliminated=false;loser.annexedBy=winner.id;loser.underJapaneseControl=winner.id==="japan";if(winner.id!=="japan")loser.independenceBlocked=false;loser.partner=false;w.active=false;
-     line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"の全土を占領下に置いた。"+overseasDisplayName(loser)+"は消滅せず、代表との会話や独立交渉を続けられる。";
+     const inherited=transferOverseasConqueredTerritories(loser.id,winner.id);
+     line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"の全土を占領下に置いた。"+overseasDisplayName(loser)+"は消滅せず、代表との会話や独立交渉を続けられる。"+
+      (inherited.length?" さらに、"+inherited.map(overseasDisplayName).join("・")+"も"+overseasDisplayName(winner)+"の支配下へ引き継がれた。":"");
     }
    }
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"⚔",countryId:loser.id,relatedCountryId:winner.id,showSequence:true});
@@ -2215,7 +2262,9 @@ function advanceOverseasWorldConflict(events){
   recordOverseasAttackDialogue(target,overseasJapanName(),w,w.progress,"player",events);
   if(w.progress>=100){
    w.active=false;w.completed=true;target.underJapaneseControl=true;target.annexedBy="japan";target.eliminated=false;target.occupationPercent=100;target.partner=false;target.occupationTurns=0;o.conquests=(Number(o.conquests)||0)+1;
-   const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。国は消滅せず、占領下でも代表と会話でき、独立回復の可能性が残る。";
+   const inherited=transferOverseasConqueredTerritories(target.id,"japan");
+   const line="日本側が"+overseasDisplayName(target)+"の全領土を掌握。国は消滅せず、占領下でも代表と会話でき、独立回復の可能性が残る。"+
+    (inherited.length?" また、"+inherited.map(overseasDisplayName).join("・")+"も日本側の領土として引き継いだ。":"");
    o.log.unshift({turn:o.turn,text:line});events.push({cap:line,e:"🏳",countryId:target.id,relatedCountryId:"japan",playerWar:true,showSequence:true});
   }else{
    const line="日本・"+overseasDisplayName(target)+"間の戦況が変化。進行度 "+Math.round(w.progress)+"%。";
@@ -2241,7 +2290,7 @@ function applyOverseasHistoricalPower(country,form,events,source="自動イベ�
 }
 function maybeRestoreHistoricalPower(events){
  const level=HISTORIC_REVIVAL_CHANCE[S.difficulty]??HISTORIC_REVIVAL_CHANCE.normal;
- const candidates=S.overseas.countries.filter(c=>overseasCountryAlive(c)&&!c.historicalForm);
+  const candidates=S.overseas.countries.filter(c=>overseasCombatantAlive(c)&&!c.historicalForm);
  const restored=candidates.find(c=>Math.random()<level);
  if(restored)applyOverseasHistoricalPower(restored,overseasHistoricFormFor(restored),events);
 }
