@@ -1863,14 +1863,23 @@ function showOverseasIntro(){
  openModal("m-overseas-intro");save();
 }
 function findOverseasCountry(text){
- if(!S||S.phase!=="overseas")return null;
- const clean=String(text||"").replace(/[　\s]/g,"");
- for(const c of S.overseas.countries.filter(overseasCountryAlive).slice().sort((a,b)=>String(b.name).length-String(a.name).length)){
-  const form=overseasHistoricFormFor(c),historic=OVERSEAS_HISTORIC_FORMS.filter(f=>f.countryId===c.id).map(f=>f.title);
-  const extras=c.id==="russia"?["ソ連","ソビエト連邦"]:c.id==="uk"?["大英帝国"]:c.id==="germany"?["ナチス・ドイツ","ドイツ帝国"]:[];
-  if([c.name].concat(c.aliases||[],historic,form?.title||[],extras).filter(Boolean).some(n=>clean.includes(String(n).replace(/[　\s]/g,""))))return c;
+ if(!S||S.phase!=="overseas"||!S.overseas)return null;
+ const normalizeName=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/[\s　・＝=（）()「」『』【】［］【】]/g,"");
+ const clean=normalizeName(text);
+ if(!clean)return null;
+ const matches=[];
+ for(const country of S.overseas.countries.filter(overseasCountryAlive)){
+  const form=overseasHistoricFormFor(country);
+  const historic=OVERSEAS_HISTORIC_FORMS.filter(f=>f.countryId===country.id).map(f=>f.title);
+  const extras=country.id==="russia"?["ソ連","ソビエト連邦"]:country.id==="uk"?["大英帝国","英国"]:country.id==="germany"?["ナチス・ドイツ","ドイツ帝国"]:country.id==="indonesia"?["インドネシア共和国"]:country.id==="india"?["インド共和国","印度"]:[];
+  const names=[country.name].concat(country.aliases||[],historic,form?.title||[],HISTORIC_PEAK_NAMES[country.id]||[],extras)
+   .map(normalizeName).filter(name=>name.length>=2);
+  const matched=names.filter(name=>clean.includes(name)).sort((a,b)=>b.length-a.length)[0];
+  if(matched)matches.push({country,length:matched.length});
  }
- return S.overseas.countries.find(c=>c.id===S.overseas.selected&&overseasCountryAlive(c))||null;
+ // 「インドネシア」の中に含まれる「インド」ではなく、最も長く一致した国名を採用する。
+ matches.sort((a,b)=>b.length-a.length);
+ return matches[0]?.country||null;
 }
 function overseasOrderType(text){
  const t=String(text||"");
@@ -1886,8 +1895,8 @@ function overseasOrderType(text){
  if(/文化|教育|交流|留学|観光/.test(t))return "culture";
  return "diplomacy";
 }
-function overseasOrderLabel(text){
- const c=findOverseasCountry(text),kind=overseasOrderType(text);
+function overseasOrderLabel(text,targetCountry=null){
+ const c=targetCountry||findOverseasCountry(text),kind=overseasOrderType(text);
  return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":kind==="independence"?"独立支援・":kind==="block_independence"?"独立阻止・":kind==="intervene"?"戦争介入・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",independence:"独立回復支援",block_independence:"独立回復の阻止",intervene:"戦況への介入",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
 }
 function queueOverseasSpecialAction(countryId,kind,mode=""){
@@ -1904,12 +1913,14 @@ function queueOverseasSpecialAction(countryId,kind,mode=""){
 function addOverseasAction(){
  const inp=$("action-input"),txt=inp&&inp.value.trim();if(!txt)return;
  if(S.ap<=0){toast("このターンの指示枠（3件）を使い切りました。ターン終了後に次の指示を出せます。");return;}
- const c=findOverseasCountry(txt);if(!c){toast("相手国を読み取れませんでした。国名を入れてください。");return;}
- const kind=overseasOrderType(txt);S.actions.push({text:txt,label:overseasOrderLabel(txt),overseas:true,countryId:c.id,kind:kind});
- S.ap--;inp.value="";toast(c.name+"への指示を準備しました。");renderAll();save();
+ const targetCountry=findOverseasCountry(txt);
+ if(!targetCountry){toast("文章から対象国を特定できません。国名を文章に入れてください。地図の選択国は代用しません。");return;}
+ const kind=overseasOrderType(txt);
+ S.actions.push({text:txt,label:overseasOrderLabel(txt,targetCountry),overseas:true,countryId:targetCountry.id,kind:kind});
+ S.ap--;inp.value="";toast(targetCountry.name+"を対象に指示を予約しました。");renderAll();save();
 }
 function applyOverseasOrder(action,events){
- const c=overseasCountry(action.countryId)||findOverseasCountry(action.text);if(!overseasCountryAlive(c))return;
+ const c=(action.countryId?overseasCountry(action.countryId):findOverseasCountry(action.text));if(!overseasCountryAlive(c)){events.push({cap:"対象国を特定できなかったため、指示を実行しませんでした。国名を文章に明記してください。"});return;}
  const kind=action.kind||overseasOrderType(action.text);
  if(kind==="historic"){
   const form=overseasHistoricFormFor(c);
