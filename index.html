@@ -1573,9 +1573,10 @@ function recordOverseasAttackDialogue(defender,attacker,war,progress,mode,events
 }
 function processOverseasIndependence(events){
  const o=S?.overseas;if(!o)return;
- const baseChance=({easy:.002,normal:.012,hard:.055,veryhard:.14,nightmare:.28})[S.difficulty]||.012;
  o.countries.forEach(c=>{
-  if(!overseasCountryAlive(c)||!c.annexedBy||Number(c.occupationPercent)<95)return;
+  if(!overseasCountryAlive(c)||!c.annexedBy||Number(c.occupationPercent)<95||c.independenceBlocked)return;
+  const support=Number(c.independenceSupport)||0;
+  const baseChance=S.difficulty==="easy"?(support>0?.002:0):(({normal:.012,hard:.055,veryhard:.14,nightmare:.28})[S.difficulty]||.012);
   c.occupationTurns=Math.max(0,Number(c.occupationTurns)||0)+1;
   const occupier=o.countries.find(x=>x.id===c.annexedBy);
   const ratio=(Number(c.military)||30)/Math.max(30,Number(occupier?.military)||100);
@@ -1798,7 +1799,7 @@ function ensureOverseasState(){
    mapNumericId:base.mapNumericId||p.mapNumericId||null,mapEnglishName:base.mapEnglishName||p.mapEnglishName||"",
    playerCountry:!!base.playerCountry||!!p.playerCountry,
    occupationPercent:clamp(p.underJapaneseControl?100:(Number(p.occupationPercent)||0),0,100),capturePreviousPercent:clamp(Number(p.capturePreviousPercent)||0,0,100),
-   occupiedBy:String(p.occupiedBy||(p.underJapaneseControl?"japan":"")),annexedBy:String(p.annexedBy||(p.underJapaneseControl?"japan":"")),eliminated:false,underJapaneseControl:!!p.underJapaneseControl,occupationTurns:Math.max(0,Number(p.occupationTurns)||0),independenceSupport:clamp(Number(p.independenceSupport)||0,0,100),captureAnimationActive:!!p.captureAnimationActive&&Date.now()-Number(p.captureAnimationAt||0)<3200,captureAnimationAt:Math.max(0,Number(p.captureAnimationAt)||0),capturePreviousColor:String(p.capturePreviousColor||""),captureNextColor:String(p.captureNextColor||""),captureAnimationSeq:Math.max(0,Number(p.captureAnimationSeq)||0),
+   occupiedBy:String(p.occupiedBy||(p.underJapaneseControl?"japan":"")),annexedBy:String(p.annexedBy||(p.underJapaneseControl?"japan":"")),eliminated:false,underJapaneseControl:!!p.underJapaneseControl,occupationTurns:Math.max(0,Number(p.occupationTurns)||0),independenceSupport:clamp(Number(p.independenceSupport)||0,0,100),independenceBlocked:!!p.independenceBlocked,captureAnimationActive:!!p.captureAnimationActive&&Date.now()-Number(p.captureAnimationAt||0)<3200,captureAnimationAt:Math.max(0,Number(p.captureAnimationAt)||0),capturePreviousColor:String(p.capturePreviousColor||""),captureNextColor:String(p.captureNextColor||""),captureAnimationSeq:Math.max(0,Number(p.captureAnimationSeq)||0),
    historicalForm:(p.historicalForm&&(OVERSEAS_HISTORIC_FORMS.some(f=>f.id===p.historicalForm)||p.historicalForm==="peak-"+base.id))?p.historicalForm:null,
    partner:!!p.partner
   });
@@ -1873,6 +1874,7 @@ function findOverseasCountry(text){
 }
 function overseasOrderType(text){
  const t=String(text||"");
+ if(/独立(?:回復|運動)?(?:を)?(?:阻止|防ぐ|認めない)|独立させない|独立を許さない/.test(t))return "block_independence";
  if(/独立を支援|独立支援|解放を支援/.test(t))return "independence";
  if(/戦争.*(妨害|邪魔|仲裁)|戦い.*(妨害|邪魔|仲裁)|戦闘.*(妨害|邪魔|仲裁)|戦線.*(妨害|邪魔|仲裁)/.test(t))return "intervene";
  if(/攻めない|攻め込まない|侵攻しない|侵略しない|攻撃しない|開戦しない|宣戦しない/.test(t))return "diplomacy";
@@ -1886,7 +1888,7 @@ function overseasOrderType(text){
 }
 function overseasOrderLabel(text){
  const c=findOverseasCountry(text),kind=overseasOrderType(text);
- return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":kind==="independence"?"独立支援・":kind==="intervene"?"戦争介入・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",independence:"独立回復支援",intervene:"戦況への介入",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
+ return (kind==="war"?"海外戦争・":kind==="historic"?"歴史体制・":kind==="independence"?"独立支援・":kind==="block_independence"?"独立阻止・":kind==="intervene"?"戦争介入・":"海外外交・")+(c?overseasDisplayName(c)+"／":"")+({war:"開戦・戦況",historic:"最盛期国家への変化",independence:"独立回復支援",block_independence:"独立回復の阻止",intervene:"戦況への介入",partner:"協力協定",aid:"投資・支援",trade:"交易",culture:"文化交流",diplomacy:"外交会談"}[kind]);
 }
 function queueOverseasSpecialAction(countryId,kind,mode=""){
  ensureOverseasState();
@@ -1894,6 +1896,7 @@ function queueOverseasSpecialAction(countryId,kind,mode=""){
  const c=S.overseas.countries.find(x=>x.id===String(countryId));
  if(!c||!overseasCountryAlive(c)){toast("対象国が見つかりません。");return;}
  const text=kind==="independence"?overseasDisplayName(c)+"の独立を支援":
+  kind==="block_independence"?overseasDisplayName(c)+"の独立を阻止":
   kind==="intervene"?(mode==="disrupt"?overseasDisplayName(c)+"の戦争を妨害・仲裁":overseasDisplayName(c)+"側を支援して戦争に介入"):overseasDisplayName(c)+"への指示";
  S.actions.push({text,label:overseasOrderLabel(text),overseas:true,countryId:c.id,kind,interventionMode:mode});
  S.ap--;toast(text+"を準備しました。");renderAll();save();
@@ -1955,6 +1958,15 @@ function applyOverseasOrder(action,events){
   if(other)other.relation=clamp(other.relation-10,-100,100);
   const line="日本が"+overseasDisplayName(c)+"側を支援し、"+overseasDisplayName(other)+"との戦況に介入。抽象的な戦況判定で支援側が有利になった。";
   S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"⚔"});return;
+ }
+ if(kind==="block_independence"){
+  if(c.annexedBy!=="japan"||Number(c.occupationPercent)<95){events.push({cap:overseasDisplayName(c)+"は日本の占領下ではないため、独立阻止を設定できません。"});return;}
+  if(c.independenceBlocked){c.independenceBlocked=false;const line=overseasDisplayName(c)+"の独立阻止を解除しました。";S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🕊"});return;}
+  const blockCost=20;
+  if(S.overseas.funds<blockCost){events.push({cap:overseasDisplayName(c)+"の独立阻止は予算不足です。国際予算20億が必要です。"});return;}
+  S.overseas.funds-=blockCost;c.independenceBlocked=true;
+  const line=overseasDisplayName(c)+"の独立阻止を設定。日本の占領が続く限り、自然独立と戦争敗北時の解放を防ぎます（国際予算20億）。";
+  S.overseas.log.unshift({turn:S.overseas.turn,text:line});events.push({cap:line,e:"🛡"});return;
  }
  if(kind==="independence"){
   if(!c.annexedBy||Number(c.occupationPercent)<95){events.push({cap:overseasDisplayName(c)+"は現在、独立支援を必要とする占領状態ではありません。"});return;}
@@ -2131,8 +2143,9 @@ function advanceOverseasWorldConflict(events){
    w.lastWinner=winner.id;
    let line="";
    if(loser.playerCountry&&loser.id==="japan"){
-    const holdings=o.countries.filter(c=>!c.playerCountry&&c.annexedBy==="japan"&&Number(c.occupationPercent)>=100);
-    const lostHolding=holdings.length?pick(holdings):null;
+    const holdings=o.countries.filter(c=>!c.playerCountry&&c.annexedBy==="japan"&&!c.independenceBlocked&&Number(c.occupationPercent)>=100);
+    const liberationChance=({easy:0,normal:.12,hard:.2,veryhard:.28,nightmare:.38})[S.difficulty]??.12;
+    const lostHolding=holdings.length&&Math.random()<liberationChance?pick(holdings):null;
     if(lostHolding){lostHolding.annexedBy="";lostHolding.occupiedBy="";lostHolding.occupationPercent=0;lostHolding.capturePreviousPercent=0;lostHolding.underJapaneseControl=false;lostHolding.partner=false;lostHolding.occupationTurns=0;}
     loser.military=clamp(loser.military-rnd(8,16),10,900);loser.stability=clamp(loser.stability-rnd(5,10),0,100);
     o.playerPower=clamp((Number(o.playerPower)||120)-rnd(8,15),25,900);
@@ -2145,7 +2158,7 @@ function advanceOverseasWorldConflict(events){
     loser.occupationTurns=0;
     line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"との戦況を制し、相手国土の一部を獲得。獲得側の色が地図へ広がった（領土変化 "+Math.round(loser.occupationPercent)+"%）。";
     if(loser.occupationPercent>=100){
-     loser.eliminated=false;loser.annexedBy=winner.id;loser.underJapaneseControl=winner.id==="japan";loser.partner=false;w.active=false;
+     loser.eliminated=false;loser.annexedBy=winner.id;loser.underJapaneseControl=winner.id==="japan";if(winner.id!=="japan")loser.independenceBlocked=false;loser.partner=false;w.active=false;
      line=overseasDisplayName(winner)+"が"+overseasDisplayName(loser)+"の全土を占領下に置いた。"+overseasDisplayName(loser)+"は消滅せず、代表との会話や独立交渉を続けられる。";
     }
    }
@@ -2276,7 +2289,7 @@ function renderOverseasTimeline(){
  (empireMission.loaded<empireMission.total?'<div class="dim">残りの地域データを読み込み中です。</div>':'')+
  '</div></details></div>'+
  '<div class="ag-section-title">継続中の国際戦線</div><div class="overseas-war-list">'+warRows+'</div>'+
- '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>「ロシアをソ連にする」「イギリスを大英帝国に戻す」<br>歴史体制への指示は、イージー55%・ノーマル66%・ハード76%・ベリーハード87%・ナイトメア96%の成功率（国際予算25億）。自動再興も難易度に応じた確率で発生します。領土の色は地図へ段階的に反映されます。占領された国も消滅せず会話でき、難易度に応じて独立を回復します。「国名＋独立支援」で独立回復率を上げられます。難易度が高いほどプレイヤーも狙われやすくなります。</div>'+
+ '<div class="overseas-howto"><b>指示の例</b><br>「アメリカと協力協定を結ぶ」<br>「韓国と文化交流を始める」<br>「インドに投資する」「フランスと交易する」<br>「台湾に攻め込む」「台湾に宣戦布告する」<br>「ロシアをソ連にする」「イギリスを大英帝国に戻す」<br>歴史体制への指示は、イージー55%・ノーマル66%・ハード76%・ベリーハード87%・ナイトメア96%の成功率（国際予算25億）。自動再興も難易度に応じた確率で発生します。領土の色は地図へ段階的に反映されます。占領された国も消滅せず会話でき、難易度に応じて独立を回復します。「国名＋独立支援」で独立回復率を上げられます。占領国を選び「独立を阻止」を押すと、国際予算20億でその国の独立回復を防げます。もう一度押すと解除できます。イージーでは日本の占領地は自動独立せず、別戦線で敗北しても解放されません。難易度が高いほどプレイヤーも狙われやすくなります。</div>'+
  '<div class="ag-section-title">このターンの指示</div>'+(acts?'<ul class="act-list">'+acts+'</ul>':'<div class="logitem">まだ指示がありません。下の入力欄に国名と行動を書いてください。</div>')+
  '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
@@ -4877,6 +4890,8 @@ function renderOverseasChatActions(country){
  const activeWars=(S.overseas.wars||[]).filter(w=>w&&w.active!==false&&(w.leftId===id||w.rightId===id));
  if(country.annexedBy&&Number(country.occupationPercent)>=95)
   html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'independence\')">🕊 独立を支援</button>';
+ if(country.annexedBy==="japan"&&Number(country.occupationPercent)>=95)
+  html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'block_independence\')">' +(country.independenceBlocked?"🔓 独立阻止を解除":"🛡 独立を阻止") +'</button>';
  if(activeWars.length){
   html+='<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'support\')">⚔ この国側を支援</button>'+
    '<button class="btn sm" onclick="queueOverseasSpecialAction(\''+id+'\',\'intervene\',\'disrupt\')">✋ 戦いを妨害・仲裁</button>';
