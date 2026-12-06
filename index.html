@@ -3697,7 +3697,7 @@ function checkOver(){
   S.log.push({day:S.day,turn:S.turn,txt:"初期保護により拠点を再確保した。"});
  }
  if(n===0)S.over={win:false,title:"滅亡",body:"我が勢力は地図から消えた。47県の生存競争は、別の勢力の手に落ちた。"};
- else if(n===47||S.owner.every(owner=>owner===S.player))startOverseasPhase();
+ else if(n===S.owner.length||S.owner.every(owner=>owner===S.player))startOverseasPhase();
 }
 
 /* ---- 新聞 ---- *//* ---- 新聞 ---- */
@@ -5504,7 +5504,7 @@ function simStart(){
     turn:useCurrent&&S?S.turn:1,startTurn:useCurrent&&S?S.turn:1,day:useCurrent&&S?S.day:0,
     owner:baseOwner,relation:relations,alliances,
     economy:PREFS.filter(p=>p.id<47).map((p,i)=>useCurrent&&S&&S.eco?Number(S.eco[i])||p.eco:p.eco),
-    agents:PREFS.map((p,i)=>({
+    agents:PREFS.filter(p=>p.id<47).map((p,i)=>({
       id:i,goal:goals[p.tr],focus:p.tr,treasury:Math.round(p.eco*2.2),
       publicTrust:55+ri(-8,8),mood:"情勢を見ている",lastAction:"開始準備",turns:0,
       memory:[],policy:["産業投資","交通整備","文化交流","教育支援"][i%4]
