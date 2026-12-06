@@ -5767,8 +5767,14 @@ function mapPointShapeDistance(x,y,shape){
 }
 function hokkaidoMapArea(){const shape=PREFECTURE_SHAPES?.[0];return shape?parseMapPathPolygons(shape.d).reduce((sum,p)=>sum+mapPolygonArea(p),0):0;}
 function customCountryClearanceAt(x,y){
- if(!PREFECTURE_SHAPES||PREFECTURE_SHAPES.length<47)return null;let nearest=Math.min(x,y,690-x,648-y);
- for(let i=0;i<47;i++){const d=mapPointShapeDistance(x,y,PREFECTURE_SHAPES[i]);if(d<=.05)return 0;nearest=Math.min(nearest,d);}
+ if(!PREFECTURE_SHAPES||PREFECTURE_SHAPES.length<47)return null;
+ // 県境と新国家の輪郭線が重ならないよう、境界から2.6座標分の余白を残す。
+ const margin=2.6;let nearest=Math.min(x,y,690-x,648-y)-margin;
+ for(let i=0;i<47;i++){
+  const d=mapPointShapeDistance(x,y,PREFECTURE_SHAPES[i]);
+  if(d<=margin)return 0;
+  nearest=Math.min(nearest,d-margin);
+ }
  return Math.max(0,nearest);
 }
 function customCountryLimitAt(x,y){
