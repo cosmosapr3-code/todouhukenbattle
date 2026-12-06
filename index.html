@@ -1103,7 +1103,7 @@ svg#map{
 <div class="modal" id="m-settings"><div class="sheet" style="max-width:min(620px,94vw)">
   <div class="sh-head"><h2>設定 / AI接続</h2><button class="x" onclick="closeModal('m-settings')">✕</button></div>
   <div class="sh-body" id="settings-body"></div>
-  <div class="sh-foot"><button class="btn" onclick="clearSave()">セーブを消す</button><button class="btn primary" onclick="saveSettings()">保存</button></div>
+  <div class="sh-foot"><button class="btn" onclick="restorePreviousSave()">前回のセーブを復元</button><button class="btn" onclick="clearSave()">セーブを消す</button><button class="btn primary" onclick="saveSettings()">保存</button></div>
 </div></div>
 
 <div class="modal" id="m-simulator">
@@ -1362,6 +1362,7 @@ const V={
 };
 /* ============ 状態 ============ */
 const SAVE_KEY="pref_royale_v1";
+const SAVE_BACKUP_KEY=SAVE_KEY+"_previous";
 let S=null, SEL=null, TT=null;
 let ALLIANCE_GROUP_EDIT_ID="";
 let SIM=null, SIM_TIMER=null;
@@ -1529,36 +1530,25 @@ function overseasDisplayName(country){
 }
 function overseasMapName(country){return overseasDisplayName(country);}
 function overseasCountryAlive(country){return !!country&&!country.playerCountry;}
-function normalizeOverseasOccupierChains(countries){
- const byId=new Map((countries||[]).map(c=>[c.id,c]));
- const ultimateOwner=startId=>{
-  let id=String(startId||""),seen=new Set();
-  while(id){
-   if(id==="japan")return "japan";
-   if(seen.has(id))return "";
-   seen.add(id);
-   const owner=byId.get(id);if(!owner)return "";
-   if(!owner.annexedBy)return id;
-   id=String(owner.annexedBy);
-  }
-  return "";
- };
- (countries||[]).forEach(c=>{
-  if(!c?.annexedBy)return;
-  const root=ultimateOwner(c.annexedBy);
-  if(root&&root!==c.annexedBy){c.annexedBy=root;c.occupiedBy=root;}
-  if(c.annexedBy){
-   c.occupationPercent=100;
-   c.occupiedBy=c.annexedBy;
-   c.underJapaneseControl=c.annexedBy==="japan";
-  }
- });
-}
 function transferOverseasConqueredTerritories(defeatedId,newOwnerId){
  const o=S?.overseas;if(!o||!defeatedId||!newOwnerId)return [];
- const countries=o.countries||[],before=new Map(countries.map(c=>[c.id,c.annexedBy||""]));
- normalizeOverseasOccupierChains(countries);
- const transferred=countries.filter(c=>c.id!==defeatedId&&before.get(c.id)!==(c.annexedBy||"")&&c.annexedBy===newOwnerId);
+ const countries=o.countries||[],descendants=new Set([String(defeatedId)]);
+ let changed=true;
+ while(changed){
+  changed=false;
+  countries.forEach(c=>{
+   if(c&&descendants.has(String(c.annexedBy||""))&&!descendants.has(String(c.id))){
+    descendants.add(String(c.id));changed=true;
+   }
+  });
+ }
+ const transferred=[];
+ countries.forEach(c=>{
+  if(!c||c.id===defeatedId||!descendants.has(String(c.id)))return;
+  c.annexedBy=newOwnerId;c.occupiedBy=newOwnerId;c.occupationPercent=100;
+  c.underJapaneseControl=newOwnerId==="japan";c.independenceBlocked=false;
+  transferred.push(c);
+ });
  (o.wars||[]).forEach(w=>{
   if(w&&w.active!==false&&(w.leftId===defeatedId||w.rightId===defeatedId))w.active=false;
  });
@@ -1861,8 +1851,6 @@ function ensureOverseasState(){
    partner:!!p.partner
   });
  });
- // 旧セーブで占領国の配下に残っている領土も、最上位の支配国へ統一する。
- normalizeOverseasOccupierChains(countries);
  const oldState=S.overseas||{},knownWars=Array.isArray(oldState.wars)?oldState.wars:[];
  const wars=makeOverseasWars().map(base=>{
   const oldWar=knownWars.find(w=>w&&(w.id===base.id||(w.leftId===base.leftId&&w.rightId===base.rightId)||(w.leftId===base.rightId&&w.rightId===base.leftId)));
@@ -2508,8 +2496,24 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
 /* ---- セーブ ---- *//* ---- セーブ ---- */
 function save(){
   try{
-    localStorage.setItem(SAVE_KEY,JSON.stringify({S,ts:Date.now()}));
-  }catch(e){}
+    const next=JSON.stringify({S,ts:Date.now()});
+    const previous=localStorage.getItem(SAVE_KEY);
+    if(previous)localStorage.setItem(SAVE_BACKUP_KEY,previous);
+    localStorage.setItem(SAVE_KEY,next);
+  }catch(e){console.warn("save failed; previous save was preserved when possible",e);}
+}
+function restorePreviousSave(){
+  try{
+    const raw=localStorage.getItem(SAVE_BACKUP_KEY);
+    const parsed=raw?JSON.parse(raw):null;
+    if(!parsed?.S?.owner||parsed.S.owner.length!==47){toast("復元できる前回のセーブがありません。");return;}
+    if(!window.confirm("1つ前のセーブに戻します。現在のセーブは復元用として残します。よろしいですか？"))return;
+    const current=localStorage.getItem(SAVE_KEY);
+    if(current)localStorage.setItem(SAVE_BACKUP_KEY,current);
+    localStorage.setItem(SAVE_KEY,raw);
+    toast("前回のセーブを復元しました。再読み込みします。");
+    setTimeout(()=>location.reload(),500);
+  }catch(e){toast("前回のセーブを復元できませんでした。");}
 }
 function loadSave(){
   try{
