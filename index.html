@@ -224,6 +224,18 @@ svg#map.dragging{cursor:grabbing}
 .lead{font-size:12.5px;line-height:1.9;color:#4a4032;margin:0 0 12px}
 .lead b{color:var(--brown)}
 
+
+.custom-country-field{max-width:690px}
+#new-country-map{display:block;width:100%;height:auto;max-height:285px;margin-top:7px;border:1px solid #d8c9aa;border-radius:9px;background:#dce9e5;touch-action:manipulation;cursor:crosshair}
+#new-country-map .custom-map-pref{stroke:#fffdf7;stroke-width:1.6;stroke-linejoin:round}
+#new-country-map .custom-map-created{stroke:#7d3d22;stroke-width:2.2;stroke-dasharray:5 3;fill:rgba(211,158,70,.76);pointer-events:none}
+#new-country-map .custom-map-cross{stroke:#703d24;stroke-width:1.5;pointer-events:none}
+.custom-country-size{margin-top:10px;padding:9px 10px;border:1px solid #e1d3b9;border-radius:8px;background:#fffaf0}
+.custom-country-size label{display:block;font-size:11px;color:var(--ink2);margin-bottom:5px}
+.custom-country-size input{width:100%;accent-color:#9c6e38}
+#map .tile.custom-nation .land{stroke:#77451f;stroke-width:2.8;stroke-dasharray:4 2}
+#map .tile.custom-nation .map-name{font-size:9px;fill:#56351f}
+
 /* stats table */
 table.st{width:100%;border-collapse:collapse;font-size:12px}
 table.st th,table.st td{padding:5px 7px;border-bottom:1px solid #e3d6bd;text-align:left}
@@ -1046,13 +1058,26 @@ svg#map{
       <div class="field"><label for="player-mode">所属</label>
         <select id="player-mode" class="difficulty-select" onchange="updateStartModeNote()">
           <option value="prefecture">県に所属して開始</option>
-          <option value="independent">所属なし（独立勢力）</option>
+          <option value="independent">所属なし（独立勢力・県を拠点に開始）</option>
+          <option value="custom">所属なし（空白地に新しい国を建てて開始）</option>
         </select>
         <div class="hint" id="player-mode-note">選んだ県の代表として開始します。</div>
       </div>
-      <div class="field"><label id="player-home-label" for="player-home">所属する県 / 開始地点</label>
+      <div class="field" id="player-home-field"><label id="player-home-label" for="player-home">所属する県 / 開始地点</label>
         <select id="player-home" class="difficulty-select"></select>
         <div class="hint">独立勢力の場合も、ここで選んだ県を最初の拠点にします。開始後は全47県の統一を目指します。</div>
+      </div>
+      <div class="field custom-country-field" id="custom-country-field" style="display:none"><label for="player-country-name">建国する国名</label>
+        <input id="player-country-name" class="player-setup-input" type="text" maxlength="18" placeholder="例：新日本国、青空連邦">
+        <div class="hint">国名は自分で決められます（18文字まで）。上のプレイヤー名とは別です。</div>
+      </div>
+      <div class="field custom-country-field" id="custom-country-map-field" style="display:none"><label>建国する場所</label>
+        <div class="hint" id="new-country-map-note">県の境界線と重ならない空白部分を地図上でクリックしてください。</div>
+        <svg id="new-country-map" viewBox="0 0 690 648" role="img" aria-label="新しい国を建てる場所の選択地図" onclick="selectCustomCountryMapLocation(event)"></svg>
+        <div class="custom-country-size"><label for="new-country-size">国の大きさ</label>
+          <input id="new-country-size" type="range" min="0.1" max="20" step="0.1" value="1" oninput="updateCustomCountrySize(this.value)" disabled>
+          <div class="hint" id="new-country-size-note">場所を選ぶと大きさを調整できます。最大は北海道の面積の約5分の1です。</div>
+        </div>
       </div>
     </div>
     <div class="sh-foot">
@@ -2437,7 +2462,7 @@ const AI_GOALS={
 };
 function difficultyConfig(){return WORLD_DIFFICULTIES[(S&&S.difficulty)||"normal"]||WORLD_DIFFICULTIES.normal;}
 function ensureWorldAIState(){
- if(!S)return;const n=47;
+ if(!S)return;const n=PREFS.length;
  S.difficulty=WORLD_DIFFICULTIES[S.difficulty]?S.difficulty:"normal";
  S.aiTreasury=Array.isArray(S.aiTreasury)&&S.aiTreasury.length===n?S.aiTreasury:PREFS.map(p=>Math.round(p.eco*2));
  S.aiTrust=Array.isArray(S.aiTrust)&&S.aiTrust.length===n?S.aiTrust:PREFS.map(()=>55);
@@ -2454,16 +2479,20 @@ function playerLabel(){
 }
 function playerStatusLabel(){
  if(!S)return "";
+ if(S.playerMode==="custom")return "独立国家："+String(S.customNation?.name||PREFS[S.player]?.name||"新国家");
  return S.playerMode==="independent"?"独立勢力":"所属："+PREFS[S.playerHome??S.player].name;
 }
-function newGame(playerId,difficulty="normal",playerName="プレイヤー",playerMode="prefecture"){
- const home=clamp(Number(playerId)||0,0,46),pref=PREFS[home];
+function newGame(playerId,difficulty="normal",playerName="プレイヤー",playerMode="prefecture",customNationData=null){
+ const custom=playerMode==="custom";
+ if(custom)createCustomFactionDefinition(customNationData);else removeCustomFactionDefinition();
+ const home=custom?47:clamp(Number(playerId)||0,0,46),pref=PREFS[home];
  const cleanName=String(playerName||"プレイヤー").trim().slice(0,18)||"プレイヤー";
- const independent=playerMode==="independent";
+ const independent=playerMode!=="prefecture";
  S={
   turn:1,day:0,phase:"japan",player:home,playerHome:home,playerName:cleanName,
-  playerMode:independent?"independent":"prefecture",
+  playerMode:custom?"custom":(independent?"independent":"prefecture"),
   playerAffiliation:independent?null:home,
+  customNation:custom?{name:pref.name,x:Number(customNationData.x),y:Number(customNationData.y),areaPercent:clamp(Number(customNationData.areaPercent)||1,.1,20)}:null,
   objective:"47都道府県の統一",startProtectionUntil:5,
   difficulty:WORLD_DIFFICULTIES[difficulty]?difficulty:"normal",
   ap:3,funds:Math.round(pref.eco*1.6),troops:Math.round(pref.mil*2.8),morale:76,
@@ -2474,8 +2503,8 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
   aiTrust:PREFS.map(()=>55+ri(-8,8)),aiMemory:PREFS.map(()=>[]),
   aiGoals:PREFS.map(p=>AI_GOALS[p.tr]||"地域の発展"),
   aiPolicies:PREFS.map(()=>"方針を検討中"),
-  aiRelations:Array.from({length:47},(_,i)=>Array.from({length:47},(_,j)=>i===j?100:0)),
-  aiPacts:Array.from({length:47},()=>Array(47).fill(false)),aiLog:[]
+  aiRelations:Array.from({length:PREFS.length},(_,i)=>Array.from({length:PREFS.length},(_,j)=>i===j?100:0)),
+  aiPacts:Array.from({length:PREFS.length},()=>Array(PREFS.length).fill(false)),aiLog:[]
  };
  // 新規ゲームは47都道府県すべてが独立。開始時点で併合・勢力拡大は発生させない。
  S.owner=PREFS.map(p=>p.id);
@@ -2483,11 +2512,12 @@ function newGame(playerId,difficulty="normal",playerName="プレイヤー",playe
  S.worldTalk=[];
  recordWorldTalk(home,null,"さあ、始めよう。まずは周囲の情勢を見極める。君の考えも聞かせてくれ。","welcome");
  const actor={...pref,name:cleanName};
- S.scenes=[{t:"新しい世界の始まり",e:"🌅",art:"misc",cap:independent?
-  cleanName+"が"+pref.name+"を最初の拠点として独立勢力を立ち上げた。目標は47都道府県の統一。":
-  cleanName+"が"+pref.name+"を代表して新しい世界に参加した。目標は47都道府県の統一。"}];
+ S.scenes=[{t:"新しい世界の始まり",e:"🌅",art:"misc",cap:custom?
+  cleanName+"が空白地に"+pref.name+"を建国した。領土は都道府県と重ならず、全47県への進出を目指す。":
+  (independent?cleanName+"が"+pref.name+"を最初の拠点として独立勢力を立ち上げた。目標は47都道府県の統一。":
+  cleanName+"が"+pref.name+"を代表して新しい世界に参加した。目標は47都道府県の統一。")}];
  pushNews(buildOpeningNews(actor));
- S.log.push({day:0,turn:1,txt:"<b>"+esc(cleanName)+"</b>が"+pref.name+"を拠点に、47都道府県の統一を目指して動き始めた。"});
+ S.log.push({day:0,turn:1,txt:"<b>"+esc(cleanName)+"</b>が"+pref.name+(custom?"を空白地に建国し":"を拠点に")+"、47都道府県の統一を目指して動き始めた。"});
  S.aiLog.unshift({turn:1,text:"難易度："+difficultyConfig().label+"。"+cleanName+"の目標は47都道府県の統一。各県のAIが独立して判断を開始。"});
  try{localStorage.setItem("pref_royale_player_name",cleanName);}catch(e){}
  save();
@@ -2506,7 +2536,7 @@ function restorePreviousSave(){
   try{
     const raw=localStorage.getItem(SAVE_BACKUP_KEY);
     const parsed=raw?JSON.parse(raw):null;
-    if(!parsed?.S?.owner||parsed.S.owner.length!==47){toast("復元できる前回のセーブがありません。");return;}
+    if(!parsed?.S?.owner||(parsed.S.owner.length!==47&&!(parsed.S.owner.length===48&&parsed.S.customNation))){toast("復元できる前回のセーブがありません。");return;}
     if(!window.confirm("1つ前のセーブに戻します。現在のセーブは復元用として残します。よろしいですか？"))return;
     const current=localStorage.getItem(SAVE_KEY);
     if(current)localStorage.setItem(SAVE_BACKUP_KEY,current);
@@ -2518,7 +2548,7 @@ function restorePreviousSave(){
 function loadSave(){
   try{
     const raw=localStorage.getItem(SAVE_KEY); if(!raw) return null;
-    const o=JSON.parse(raw); if(!o||!o.S||!o.S.owner||o.S.owner.length!==47) return null;
+    const o=JSON.parse(raw); if(!o||!o.S||!o.S.owner||(o.S.owner.length!==47&&!(o.S.owner.length===48&&o.S.customNation))) return null;
     return o.S;
   }catch(e){return null;}
 }
@@ -2528,7 +2558,7 @@ function clearSave(){ try{localStorage.removeItem(SAVE_KEY);}catch(e){} toast("�
 function ownedBy(id){ return S.owner.reduce((a,o,i)=>a+(o===id?1:0),0); }
 // プレイヤー本人の領土と同盟国が支配する県を、自陣営の領土として数える。
 function isPlayerFriendlyOwner(ownerId){return !!S&&(ownerId===S.player||!!S.ally?.[ownerId]);}
-function isPlayerFriendlyTile(tileId){return !!S&&Number.isInteger(tileId)&&tileId>=0&&tileId<47&&isPlayerFriendlyOwner(S.owner[tileId]);}
+function isPlayerFriendlyTile(tileId){return !!S&&Number.isInteger(tileId)&&tileId>=0&&tileId<S.owner.length&&isPlayerFriendlyOwner(S.owner[tileId]);}
 function playerTiles(){ return S.owner.reduce((a,o,i)=>{ if(isPlayerFriendlyOwner(o))a.push(i); return a;},[]) }
 function blocs(){
   const m={}; S.owner.forEach((o,i)=>{ (m[o]=m[o]||[]).push(i); });
@@ -2543,18 +2573,18 @@ function powerOf(ownerId){
 function resolveFactionController(ownerId){
   let current=Number(ownerId);
   const seen=new Set();
-  while(Number.isInteger(current)&&current>=0&&current<47&&!seen.has(current)){
+  while(Number.isInteger(current)&&current>=0&&current<S.owner.length&&!seen.has(current)){
     seen.add(current);
     const next=Number(S.owner[current]);
-    if(!Number.isInteger(next)||next<0||next>=47||next===current)break;
+    if(!Number.isInteger(next)||next<0||next>=S.owner.length||next===current)break;
     current=next;
   }
   return current;
 }
 function normalizeDefeatedFactions(){
-  if(!S||!Array.isArray(S.owner)||S.owner.length!==47)return [];
-  const changes=[];
-  for(let tile=0;tile<47;tile++){
+  if(!S||!Array.isArray(S.owner)||S.owner.length<47)return [];
+ const changes=[];
+ for(let tile=0;tile<S.owner.length;tile++){
     const fromOwner=Number(S.owner[tile]);
     const toOwner=resolveFactionController(fromOwner);
     if(toOwner!==fromOwner){
@@ -2569,7 +2599,7 @@ function captureTerritory(target,newOwner){
   S.owner[target]=newOwner;
   normalizeDefeatedFactions();
   const changes=[];
-  for(let tile=0;tile<47;tile++){
+  for(let tile=0;tile<S.owner.length;tile++){
     if(before[tile]!==S.owner[tile]){
       changes.push({tile,fromOwner:before[tile],toOwner:S.owner[tile]});
     }
@@ -3490,12 +3520,12 @@ function logAIDiplomacy(a,b,line,kind="diplomacy"){
  S.log.push({day:S.day,turn:S.turn,txt:esc(textLine)});return textLine;
 }
 function recordWorldTalk(from,to,textLine,kind="chat"){
- if(!S||!Number.isInteger(from)||from<0||from>=47)return;
+ if(!S||!Number.isInteger(from)||from<0||from>=PREFS.length)return;
  const line=String(textLine||"").trim().slice(0,260);
  if(!line)return;
  S.worldTalk=Array.isArray(S.worldTalk)?S.worldTalk:[];
  if(S.worldTalk.slice(0,5).some(x=>x.from===from&&x.to===to&&x.text===line))return;
- S.worldTalk.unshift({turn:S.turn,day:S.day,from:from,to:Number.isInteger(to)&&to>=0&&to<47?to:null,text:line,kind:kind});
+ S.worldTalk.unshift({turn:S.turn,day:S.day,from:from,to:Number.isInteger(to)&&to>=0&&to<PREFS.length?to:null,text:line,kind:kind});
  if(S.worldTalk.length>90)S.worldTalk.length=90;
 }
 function worldTalkReply(id,kind){
@@ -3763,9 +3793,9 @@ function buildWorldTurnSequenceEvents(events){
    const fromOwner=Number(e.from),toOwner=Number(e.a);
    changes=[{tile:Number(e.tile),fromOwner,toOwner}];
   }
-  changes=changes.filter(x=>Number.isInteger(x.tile)&&x.tile>=0&&x.tile<47&&
-   Number.isInteger(x.fromOwner)&&x.fromOwner>=0&&x.fromOwner<47&&
-   Number.isInteger(x.toOwner)&&x.toOwner>=0&&x.toOwner<47&&x.fromOwner!==x.toOwner);
+  changes=changes.filter(x=>Number.isInteger(x.tile)&&x.tile>=0&&x.tile<S.owner.length&&
+   Number.isInteger(x.fromOwner)&&x.fromOwner>=0&&x.fromOwner<PREFS.length&&
+   Number.isInteger(x.toOwner)&&x.toOwner>=0&&x.toOwner<PREFS.length&&x.fromOwner!==x.toOwner);
   const unique=new Map();changes.forEach(x=>unique.set(x.tile,x));
   return {cap:String(e.cap||"領土の支配が変化"),body:String(e.body||""),e:e.e||"⚔",territoryChanges:Array.from(unique.values())};
  }).filter(e=>e.territoryChanges.length);
@@ -4428,7 +4458,7 @@ function executePlannedDirective(plan,originalText){
  }
  if(plan.intent==="support"){
   const textTargets=findPlaces(String(originalText||""));
-  const target=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<47
+  const target=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<PREFS.length
    ?plan.target:(textTargets.length?textTargets[0].id:null);
   if(target===null){
    const msg="兵力の送り先を読み取れませんでした。都道府県名を入れて「秋田県に兵力を10万渡す」のように指示してください。";
@@ -4478,7 +4508,7 @@ function executePlannedDirective(plan,originalText){
  /* Keep the explicitly named prefecture even when it is the player's own prefecture.
     If the LLM returned a null target, recover it from the original instruction. */
  const textTargets=findPlaces(String(originalText||""));
- const plannedTarget=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<47
+ const plannedTarget=Number.isInteger(plan.target)&&plan.target>=0&&plan.target<PREFS.length
   ?plan.target:(textTargets.length?textTargets[0].id:null);
  const targetText=plannedTarget!==null?PREFS[plannedTarget].name:"";
  const electricAttack=plan.intent==="attack"&&/(?:電撃|電光石火|奇襲|急襲|速攻)/.test(String(originalText||""));
@@ -4526,7 +4556,7 @@ function resetMapView(){MAP_VIEW={scale:1,x:0,y:0};applyMapView();}
 let MAP_FOCUS_ANIMATION_ID=0,LAST_CAPTURE_FOCUS_KEY="";
 
 function focusMapTiles(tileIds,zoom=2.4,duration=950){
- const ids=Array.from(new Set((tileIds||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<47)));
+ const ids=Array.from(new Set((tileIds||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<PREFS.length)));
  if(!ids.length||S?.phase==="overseas")return false;
  const points=ids.map(id=>{
   const label=PREFECTURE_SHAPES?.[id]?.label,p=PREFS[id];
@@ -4791,9 +4821,10 @@ async function loadPrefectureShapes(){
     if(!res.ok)throw new Error("境界データ HTTP "+res.status);
     const data=await res.json(),index={};
     data.forEach(s=>index[s.name]=s);
-    PREFECTURE_SHAPES=PREFS.map(p=>index[p.name]||null);
+    PREFECTURE_SHAPES=PREFS.map(p=>p.isCustom?customNationShape(S?.customNation||{name:p.name,x:345,y:324,areaPercent:1}):(index[p.name]||null));
+    if(S?.customNation)linkCustomNationNeighbors(S.customNation);
     if(PREFECTURE_SHAPES.some(x=>!x))throw new Error("一部の都道府県形状が見つかりません");
-    renderMap();if(SIM)simRenderMap();
+    renderMap();if(SIM)simRenderMap();renderCustomNationPickerMap();
     const badge=document.getElementById("map-status");
     if(badge)badge.textContent="47都道府県の県境データ読み込み済み";
   }catch(err){
@@ -4824,11 +4855,11 @@ function renderMap(){
     const landStyle=change&&change.fromOwner!==change.toOwner?' style="--old-fill:'+oldColor+';--new-fill:'+newColor+'"':"";
     const sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
     if(sh){
-      out+=`<g class="tile ${isMine?"mine":""} ${isAllied?"allied":""} ${isSel?"sel":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
+      out+=`<g class="tile ${isMine?"mine":""} ${isAllied?"allied":""} ${isSel?"sel":""} ${p.isCustom?"custom-nation":""}" data-i="${p.id}" tabindex="0" role="button" aria-label="${p.name}">
         <title>${p.name} ／ 支配：${op.name} ／ 兵力 ${S.mil[p.id]} ／ 経済 ${S.eco[p.id]}</title>
         <path class="${landClass}"${landStyle} d="${sh.d}" fill="${op.color}" fill-rule="evenodd"/>
         <circle class="map-dot" cx="${sh.label[0]}" cy="${sh.label[1]}" r="2.1"/>
-        ${isSel?`<text x="${sh.label[0]}" y="${sh.label[1]-7}" class="map-name">${p.name}</text>`:""}
+        ${(isSel||p.isCustom)?`<text x="${sh.label[0]}" y="${sh.label[1]-7}" class="map-name">${p.name}</text>`:""}
       </g>`;
     }else{
       const dx=TW/2+Math.sin((p.id+1)*1.7)*7,dy=TH/2+Math.cos((p.id+1)*1.3)*6;
@@ -4871,7 +4902,7 @@ function hideTip(){ $("tip").classList.remove("on"); }
 function openChatPicker(){
   if(S&&S.phase==="overseas"){openOverseasChatPicker();return;}
   const grid=$("chat-picker-grid");
-  grid.innerHTML=PREFS.map(p=>{
+  grid.innerHTML=PREFS.filter(p=>p.id<47).map(p=>{
     const ruler=S.owner[p.id],state=ruler===p.id?"独立勢力":PREFS[ruler].name+"の勢力下";
     return `<button class="chat-pref-btn ${SEL===p.id?"chosen":""}" onclick="startChatWith(${p.id})">
       <b>${p.name}</b><span>${state}</span><small>${TR_NAME[p.tr]}</small><em>チャット開始 →</em>
@@ -5451,7 +5482,7 @@ function renderWorldStatus(){
 function simStart(){
   simPause();
   const source=$("sim-source").value,useCurrent=source==="current";
-  const baseOwner=useCurrent&&S&&S.owner?S.owner.slice():col.slice();
+  const baseOwner=useCurrent&&S&&S.owner?S.owner.slice(0,47):col.slice();
   const relations=Array.from({length:47},(_,i)=>Array.from({length:47},(_,j)=>{
     if(i===j)return 100;
     if(useCurrent&&S&&S.rel){
@@ -5472,7 +5503,7 @@ function simStart(){
   SIM={
     turn:useCurrent&&S?S.turn:1,startTurn:useCurrent&&S?S.turn:1,day:useCurrent&&S?S.day:0,
     owner:baseOwner,relation:relations,alliances,
-    economy:PREFS.map((p,i)=>useCurrent&&S&&S.eco?Number(S.eco[i])||p.eco:p.eco),
+    economy:PREFS.filter(p=>p.id<47).map((p,i)=>useCurrent&&S&&S.eco?Number(S.eco[i])||p.eco:p.eco),
     agents:PREFS.map((p,i)=>({
       id:i,goal:goals[p.tr],focus:p.tr,treasury:Math.round(p.eco*2.2),
       publicTrust:55+ri(-8,8),mood:"情勢を見ている",lastAction:"開始準備",turns:0,
@@ -5660,7 +5691,7 @@ function simPause(){
 
 function simRenderMap(){
   if(!SIM)return;let out="";
-  PREFS.forEach(p=>{
+  PREFS.filter(p=>p.id<47).forEach(p=>{
     const owner=SIM.owner[p.id],lead=PREFS[owner],sh=PREFECTURE_SHAPES&&PREFECTURE_SHAPES[p.id];
     if(sh){
       out+=`<g class="sim-region" data-i="${p.id}">
@@ -5713,41 +5744,153 @@ function showResult(){
   </div>`;
   if(!$("m-result").classList.contains("open")) openModal("m-result");
 }
+
+/* ---- 空白地への新国家建国 ---- */
+let CUSTOM_NATION_PICKER={x:null,y:null,sizePercent:1,maxPercent:0};
+function parseMapPathPolygons(pathData){
+ const polygons=[];let current=[];const re=/([ML])\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/g;let m;
+ while((m=re.exec(String(pathData||"")))){if(m[1]==="M"&&current.length){polygons.push(current);current=[];}current.push([Number(m[2]),Number(m[3])]);}
+ if(current.length)polygons.push(current);return polygons.filter(p=>p.length>=3);
+}
+function mapPolygonArea(poly){let area=0;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];area+=a[0]*b[1]-b[0]*a[1];}return Math.abs(area/2);}
+function mapPointInPolygon(x,y,poly){
+ let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1]||1e-9)+a[0]))inside=!inside;}return inside;
+}
+function mapPointSegmentDistance(px,py,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy,t=len?clamp(((px-a[0])*dx+(py-a[1])*dy)/len,0,1):0;
+ return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);
+}
+function mapPointShapeDistance(x,y,shape){
+ if(!shape?.d)return Infinity;let best=Infinity;
+ for(const poly of parseMapPathPolygons(shape.d)){if(mapPointInPolygon(x,y,poly))return 0;for(let i=0;i<poly.length;i++)best=Math.min(best,mapPointSegmentDistance(x,y,poly[i],poly[(i+1)%poly.length]));}
+ return best;
+}
+function hokkaidoMapArea(){const shape=PREFECTURE_SHAPES?.[0];return shape?parseMapPathPolygons(shape.d).reduce((sum,p)=>sum+mapPolygonArea(p),0):0;}
+function customCountryClearanceAt(x,y){
+ if(!PREFECTURE_SHAPES||PREFECTURE_SHAPES.length<47)return null;let nearest=Math.min(x,y,690-x,648-y);
+ for(let i=0;i<47;i++){const d=mapPointShapeDistance(x,y,PREFECTURE_SHAPES[i]);if(d<=.05)return 0;nearest=Math.min(nearest,d);}
+ return Math.max(0,nearest);
+}
+function customCountryLimitAt(x,y){
+ const clearance=customCountryClearanceAt(x,y),area=hokkaidoMapArea();if(clearance===null||!area)return {maxPercent:0,clearance:0};
+ const maxRadius=Math.sqrt(area*.2/Math.PI),allowed=Math.min(clearance,maxRadius);
+ return {clearance:clearance,maxPercent:clamp(Math.PI*allowed*allowed/area*100,0,20)};
+}
+function customNationShape(data){
+ const area=hokkaidoMapArea()||5581.36,percent=clamp(Number(data?.areaPercent)||1,.1,20),r=Math.sqrt(area*percent/100/Math.PI);
+ const x=clamp(Number(data?.x)||0,0,690),y=clamp(Number(data?.y)||0,0,648),points=[];
+ for(let i=0;i<40;i++){const a=Math.PI*2*i/40;points.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}
+ return {name:String(data?.name||"新国家"),d:points.map((p,i)=>(i?"L":"M")+p[0].toFixed(2)+","+p[1].toFixed(2)).join(" ")+" Z",label:[x,y],custom:true};
+}
+function removeCustomFactionDefinition(){
+ if(PREFS.length<=47||!PREFS[47]?.isCustom)return;
+ const old=PREFS.pop();delete BY_NAME[old.name];delete ALIAS_MAP[old.name];
+ for(let i=0;i<47;i++)NB[i]=(NB[i]||[]).filter(n=>n!==47);delete NB[47];
+ if(Array.isArray(PREFECTURE_SHAPES)&&PREFECTURE_SHAPES.length>47)PREFECTURE_SHAPES.pop();
+}
+function linkCustomNationNeighbors(data){
+ if(PREFS.length<=47||!PREFS[47]?.isCustom)return;
+ for(let i=0;i<47;i++)NB[i]=(NB[i]||[]).filter(n=>n!==47);
+ const ds=[];for(let i=0;i<47;i++){const d=PREFECTURE_SHAPES?.[i]?mapPointShapeDistance(Number(data.x),Number(data.y),PREFECTURE_SHAPES[i]):Math.hypot((PREFS[i].gx||0)*56+28-Number(data.x),(PREFS[i].gy||0)*46+23-Number(data.y));ds.push({id:i,d:d});}
+ ds.sort((a,b)=>a.d-b.d);const nearest=ds[0]?.d??0,links=ds.filter(x=>x.d<=nearest+Math.max(16,nearest*.3)).slice(0,2);
+ NB[47]=links.length?links.map(x=>x.id):[ds[0].id];NB[47].forEach(id=>{if(!NB[id].includes(47))NB[id].push(47);});
+}
+function createCustomFactionDefinition(data){
+ removeCustomFactionDefinition();
+ const name=String(data?.name||"新国家").trim().slice(0,18)||"新国家";
+ const p={id:47,isCustom:true,name:name,reg:"新興国",tr:"stoic",mil:62,eco:62,f:"空白地に建国された新しい独立国家",h:42,gx:Math.round((Number(data.x)||345)/56),gy:Math.round((Number(data.y)||324)/46),color:"#d7b56c",dark:"#9b7139",light:"#f0dcae",w:1};
+ PREFS.push(p);BY_NAME[name]=p;ALIAS_MAP[name]=47;
+ if(Array.isArray(PREFECTURE_SHAPES)&&PREFECTURE_SHAPES.length>=47)PREFECTURE_SHAPES.push(customNationShape(data));
+ linkCustomNationNeighbors(data);return p;
+}
+function restoreCustomFactionDefinition(){if(!S?.customNation)return false;createCustomFactionDefinition(S.customNation);return true;}
+function renderCustomNationPickerMap(){
+ const svg=$("new-country-map");if(!svg)return;
+ if(!PREFECTURE_SHAPES||PREFECTURE_SHAPES.length<47){svg.innerHTML='<rect width="690" height="648" fill="#dce9e5"/><text x="345" y="320" text-anchor="middle" fill="#52685d" font-size="16">地図データを読み込み中…</text>';return;}
+ let out='<rect width="690" height="648" fill="#dce9e5"/>';
+ for(let i=0;i<47;i++){const sh=PREFECTURE_SHAPES[i];if(sh)out+='<path class="custom-map-pref" d="'+sh.d+'" fill="'+PREFS[i].color+'" fill-rule="evenodd"><title>'+esc(PREFS[i].name)+'</title></path>';}
+ if(Number.isFinite(CUSTOM_NATION_PICKER.x)&&Number.isFinite(CUSTOM_NATION_PICKER.y)){
+  const sh=customNationShape({x:CUSTOM_NATION_PICKER.x,y:CUSTOM_NATION_PICKER.y,areaPercent:CUSTOM_NATION_PICKER.sizePercent});
+  out+='<path class="custom-map-created" d="'+sh.d+'"/><path class="custom-map-cross" d="M'+(CUSTOM_NATION_PICKER.x-5)+','+CUSTOM_NATION_PICKER.y+' L'+(CUSTOM_NATION_PICKER.x+5)+','+CUSTOM_NATION_PICKER.y+' M'+CUSTOM_NATION_PICKER.x+','+(CUSTOM_NATION_PICKER.y-5)+' L'+CUSTOM_NATION_PICKER.x+','+(CUSTOM_NATION_PICKER.y+5)+'"/>';
+ }
+ svg.innerHTML=out;
+}
+function updateCustomCountrySize(value){
+ const max=Number(CUSTOM_NATION_PICKER.maxPercent)||0;CUSTOM_NATION_PICKER.sizePercent=clamp(Number(value)||.1,.1,Math.max(.1,max));
+ const slider=$("new-country-size");if(slider)slider.value=String(CUSTOM_NATION_PICKER.sizePercent);
+ const note=$("new-country-size-note");
+ if(note)note.textContent=Number.isFinite(CUSTOM_NATION_PICKER.x)?"現在：北海道の面積の約"+CUSTOM_NATION_PICKER.sizePercent.toFixed(1)+"％ ／ この場所の上限："+max.toFixed(1)+"％（最大20％）":"場所を選ぶと大きさを調整できます。最大は北海道の面積の約5分の1です。";
+ renderCustomNationPickerMap();
+}
+function selectCustomCountryMapLocation(event){
+ const svg=$("new-country-map");if(!svg||!PREFECTURE_SHAPES||PREFECTURE_SHAPES.length<47){const note=$("new-country-map-note");if(note)note.textContent="地図データを読み込めていません。再読み込み後にもう一度お試しください。";return;}
+ let point;try{const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;point=p.matrixTransform(svg.getScreenCTM().inverse());}
+ catch(e){const r=svg.getBoundingClientRect();point={x:(event.clientX-r.left)/r.width*690,y:(event.clientY-r.top)/r.height*648};}
+ const x=clamp(point.x,0,690),y=clamp(point.y,0,648),limit=customCountryLimitAt(x,y),note=$("new-country-map-note");
+ if(limit.maxPercent<.1){if(note)note.textContent="ここは県の境界線に近すぎるか、県の上です。県と重ならない別の空白部分を選んでください。";return;}
+ CUSTOM_NATION_PICKER.x=x;CUSTOM_NATION_PICKER.y=y;CUSTOM_NATION_PICKER.maxPercent=Math.floor(limit.maxPercent*10)/10;
+ CUSTOM_NATION_PICKER.sizePercent=Math.min(CUSTOM_NATION_PICKER.sizePercent||1,CUSTOM_NATION_PICKER.maxPercent);
+ const slider=$("new-country-size");if(slider){slider.disabled=false;slider.max=String(CUSTOM_NATION_PICKER.maxPercent);slider.value=String(CUSTOM_NATION_PICKER.sizePercent);}
+ if(note)note.textContent="建国位置を選択しました。県の境界線には重ならず、サイズ上限も自動で調整されています。";
+ updateCustomCountrySize(CUSTOM_NATION_PICKER.sizePercent);
+}
+function startCustomGame(){
+ const name=String($("player-country-name")?.value||"").trim().slice(0,18);
+ if(!name){toast("建国する国名を入力してください。");$("player-country-name")?.focus();return;}
+ if(PREFS.slice(0,47).some(p=>p.name===name)){toast("その国名は都道府県名と重なっています。別の国名にしてください。");return;}
+ if(!Number.isFinite(CUSTOM_NATION_PICKER.x)||!Number.isFinite(CUSTOM_NATION_PICKER.y)){toast("地図上の空白部分をクリックして建国場所を選んでください。");return;}
+ const lim=customCountryLimitAt(CUSTOM_NATION_PICKER.x,CUSTOM_NATION_PICKER.y);if(lim.maxPercent<.1){toast("その場所には国を建てられません。別の空白部分を選んでください。");return;}
+ const pct=Math.min(CUSTOM_NATION_PICKER.sizePercent,Math.floor(lim.maxPercent*10)/10,20);if(pct<.1){toast("国の大きさを設定できる空白地を選んでください。");return;}
+ const data={name:name,x:CUSTOM_NATION_PICKER.x,y:CUSTOM_NATION_PICKER.y,areaPercent:pct};
+ startWith(47,$("game-difficulty")?.value||"normal",$("player-name")?.value.trim()||"プレイヤー","custom",data);
+}
+function randomCustomCountryLocation(){
+ for(let i=0;i<650;i++){const x=18+Math.random()*654,y=18+Math.random()*612,lim=customCountryLimitAt(x,y);if(lim.maxPercent>=.8){
+  CUSTOM_NATION_PICKER.x=x;CUSTOM_NATION_PICKER.y=y;CUSTOM_NATION_PICKER.maxPercent=Math.floor(lim.maxPercent*10)/10;CUSTOM_NATION_PICKER.sizePercent=Math.min(1,CUSTOM_NATION_PICKER.maxPercent);
+  const slider=$("new-country-size");if(slider){slider.disabled=false;slider.max=String(CUSTOM_NATION_PICKER.maxPercent);slider.value=String(CUSTOM_NATION_PICKER.sizePercent);}
+  updateCustomCountrySize(CUSTOM_NATION_PICKER.sizePercent);const note=$("new-country-map-note");if(note)note.textContent="空白地から開始地点を自動選択しました。場所は地図をクリックして変更できます。";return true;
+ }}return false;
+}
+
 /* ================= 起動 ================= */
 function buildStartGrid(){
  const home=$("player-home");
- if(home)home.innerHTML=PREFS.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join("");
- const name=$("player-name");
- if(name)name.value=localStorage.getItem("pref_royale_player_name")||"";
- updateStartModeNote();
+ if(home)home.innerHTML=PREFS.filter(p=>p.id<47).map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join("");
+ const name=$("player-name");if(name)name.value=localStorage.getItem("pref_royale_player_name")||"";
+ updateStartModeNote();renderCustomNationPickerMap();
 }
 function updateStartModeNote(){
- const mode=$("player-mode")?.value||"prefecture";
+ const mode=$("player-mode")?.value||"prefecture",custom=mode==="custom";
  const note=$("player-mode-note"),label=$("player-home-label");
- if(note)note.textContent=mode==="independent"?
-  "県に所属しない独立勢力として開始します。選んだ県は最初の拠点となり、全47県の統一が目標です。":
-  "選んだ県に所属する代表者として開始します。全47県の統一を目指します。";
+ const homeField=$("player-home-field"),countryField=$("custom-country-field"),mapField=$("custom-country-map-field");
+ if(note)note.textContent=custom?"日本地図の空白部分を選び、県と重ならない場所に自分の国を建てて開始します。":(mode==="independent"?"県に所属しない独立勢力として開始します。選んだ県を最初の拠点にし、全47県の統一を目指します。":"選んだ県に所属する代表者として開始します。全47県の統一を目指します。");
  if(label)label.textContent=mode==="independent"?"最初の拠点（開始地点）":"所属する県 / 開始地点";
+ if(homeField)homeField.style.display=custom?"none":"";
+ if(countryField)countryField.style.display=custom?"":"none";
+ if(mapField)mapField.style.display=custom?"":"none";
+ if(custom)renderCustomNationPickerMap();
 }
 function startConfiguredGame(){
- const name=$("player-name")?.value.trim()||"プレイヤー";
- const home=Number($("player-home")?.value??0);
- const mode=$("player-mode")?.value||"prefecture";
- const difficulty=$("game-difficulty")?.value||"normal";
+ const name=$("player-name")?.value.trim()||"プレイヤー",home=Number($("player-home")?.value??0);
+ const mode=$("player-mode")?.value||"prefecture",difficulty=$("game-difficulty")?.value||"normal";
+ if(mode==="custom"){startCustomGame();return;}
  startWith(home,difficulty,name,mode);
 }
-function startWith(id,difficultyOverride=null,nameOverride=null,modeOverride=null){
+function startWith(id,difficultyOverride=null,nameOverride=null,modeOverride=null,customNationData=null){
  const difficulty=difficultyOverride||$("game-difficulty")?.value||"normal";
  const name=nameOverride??$("player-name")?.value.trim()??"プレイヤー";
  const mode=modeOverride||$("player-mode")?.value||"prefecture";
  closeModal("m-start");closeModal("m-result");
- newGame(id,difficulty,name,mode);SEL=id;ensureWorldAIState();renderAll();
- toast((mode==="independent"?"独立勢力":"所属："+PREFS[id].name)+"として開始（"+difficultyConfig().label+"）");
+ newGame(id,difficulty,name,mode,customNationData);SEL=id;ensureWorldAIState();renderAll();
+ const label=mode==="custom"?"新しい国："+S.customNation.name:(mode==="independent"?"独立勢力":"所属："+PREFS[id].name);
+ toast(label+"として開始（"+difficultyConfig().label+"）");
 }
 function startRandom(){
- const id=Math.floor(Math.random()*47);
- if($("player-home"))$("player-home").value=String(id);
- startConfiguredGame();
+ if(($("player-mode")?.value||"prefecture")==="custom"){
+  if(!Number.isFinite(CUSTOM_NATION_PICKER.x)&&!randomCustomCountryLocation()){toast("建国できる空白地を見つけられませんでした。地図をクリックして場所を選んでください。");return;}
+  startCustomGame();return;
+ }
+ const id=Math.floor(Math.random()*47);if($("player-home"))$("player-home").value=String(id);startConfiguredGame();
 }
 function openNewGameSetup(){
  closeModal("m-result");
@@ -5778,7 +5921,7 @@ function startVoice(target){
   buildStartGrid();
   const saved=loadSave();
   if(saved&&!saved.over){
-    S=saved;SEL=Number.isInteger(S.player)?S.player:0;
+    S=saved;if(S.customNation)restoreCustomFactionDefinition();SEL=Number.isInteger(S.player)?S.player:0;
     S.allianceGroups=Array.isArray(S.allianceGroups)?S.allianceGroups:[];
     S.allianceGroups.forEach(g=>{
       if(!g)return;
