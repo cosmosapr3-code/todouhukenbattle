@@ -2419,7 +2419,7 @@ function renderOverseasMap(svg){
    const islandCenter=projection(d3.geoCentroid(feature));
    if(islandCenter&&islandCenter.every(Number.isFinite)){
     out+='<circle class="world-island-marker" cx="'+islandCenter[0]+'" cy="'+islandCenter[1]+'" r="4.2" fill="'+fill+'"/>'+
-     '<circle class="world-island-hit" cx="'+islandCenter[0]+'" cy="'+islandCenter[1]+'" r="10.5"/>';
+     '<circle class="world-island-hit" cx="'+islandCenter[0]+'" cy="'+islandCenter[1]+'" r="12"/>';
    }
   }
   if(!eliminated&&d3.geoArea(feature)>.0045){
