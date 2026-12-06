@@ -580,6 +580,9 @@ body{
  background:radial-gradient(ellipse at center,#fff 0%,#fff 68%,#f6f8fa 100%);
  box-shadow:inset 0 1px 4px rgba(50,65,80,.035);
 }
+#app .mapwrap:has(#map.world-map-active){padding:0;border:0;border-radius:9px;box-shadow:none}
+#map .world-island-marker{stroke:#fff;stroke-width:1.8;vector-effect:non-scaling-stroke;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(20,35,30,.4))}
+#map .world-island-hit{fill:transparent;stroke:transparent;pointer-events:all;cursor:pointer}
 svg#map{
  display:block;
  width:100%;height:100%;
@@ -2365,6 +2368,7 @@ function renderOverseasTimeline(){
  '<div class="ag-section-title">世界の動き</div>'+(recent||'<div class="logitem">世界各地の紛争が始まります。</div>');
 }
 function renderOverseasMap(svg){
+ svg.classList.add("world-map-active");
  setMapViewBase(1000,580);
  ensureOverseasState();
  if(!WORLD_MAP_FEATURES.length){
@@ -2388,6 +2392,8 @@ function renderOverseasMap(svg){
  WORLD_MAP_FEATURES.forEach(feature=>{
   const code=String(feature.id).padStart(3,"0"),c=byMapId.get(code);if(!c)return;
   const pathData=path(feature);if(!pathData)return;
+  const bounds=path.bounds(feature),pixelSize=Math.max(bounds[1][0]-bounds[0][0],bounds[1][1]-bounds[0][1]);
+  const tinyIsland=pixelSize<9;
   const selected=c.id===S.overseas.selected,eliminated=!!c.eliminated,playerCountry=!!c.playerCountry;
   const baseColor=overseasResolveMapColor(c,S.overseas.countries);
   let fill=c.captureAnimationActive?(c.capturePreviousColor||baseColor):baseColor;
@@ -2409,6 +2415,13 @@ function renderOverseasMap(svg){
   const title=overseasDisplayName(c)+(pct>=100?" ／ "+(c.annexedBy==="japan"?overseasJapanName():(S.overseas.countries.find(x=>x.id===c.annexedBy)?overseasDisplayName(S.overseas.countries.find(x=>x.id===c.annexedBy)):"外国勢力"))+"の占領下・会話可能":(pct>0?" ／ 領土変化 "+Math.round(pct)+"%":" ／ 国内3勢力"));
   out+='<g class="world-country '+(selected?"selected ":"")+(eliminated?"eliminated ":"")+(playerCountry?"player-country":"")+'" data-country="'+c.id+'"><title>'+esc(title)+' ／ 関係 '+Math.round(c.relation)+' ／ 国力 '+Math.round(c.military)+'</title>'+
    '<path class="world-country-shape" d="'+pathData+'" fill="'+fill+'" fill-rule="evenodd"/>'+captureOverlay;
+  if(tinyIsland){
+   const islandCenter=projection(d3.geoCentroid(feature));
+   if(islandCenter&&islandCenter.every(Number.isFinite)){
+    out+='<circle class="world-island-marker" cx="'+islandCenter[0]+'" cy="'+islandCenter[1]+'" r="4.2" fill="'+fill+'"/>'+
+     '<circle class="world-island-hit" cx="'+islandCenter[0]+'" cy="'+islandCenter[1]+'" r="10.5"/>';
+   }
+  }
   if(!eliminated&&d3.geoArea(feature)>.0045){
    const xy=projection(d3.geoCentroid(feature));
    if(xy&&xy.every(Number.isFinite))out+='<text class="world-country-label" x="'+xy[0]+'" y="'+xy[1]+'">'+esc(overseasMapName(c))+'</text>';
@@ -4795,7 +4808,7 @@ function mapTilePath(id){
   return pts.map((pt,i)=>(i?'L':'M')+pt[0].toFixed(1)+','+pt[1].toFixed(1)).join(' ')+' Z';
 }
 function renderMap(){
-  const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}setMapViewBase(MAP_BASE_WIDTH,MAP_BASE_HEIGHT);const mapBadge=$("map-status");if(mapBadge)mapBadge.classList.remove("overseas-map-status");let out="";
+  const svg=$("map");if(S.phase==="overseas"){renderOverseasMap(svg);return;}svg.classList.remove("world-map-active");setMapViewBase(MAP_BASE_WIDTH,MAP_BASE_HEIGHT);const mapBadge=$("map-status");if(mapBadge)mapBadge.classList.remove("overseas-map-status");let out="";
   const mapChanges=new Map((S.mapAnimations||[]).map(x=>[x.tile,x]));
   PREFS.forEach(p=>{
     const visualOwner=Array.isArray(WORLD_TURN_VISUAL_OWNERS)?WORLD_TURN_VISUAL_OWNERS[p.id]:S.owner[p.id];
